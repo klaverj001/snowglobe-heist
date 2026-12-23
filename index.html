@@ -538,6 +538,12 @@ textarea{font:inherit;width:100%;background:var(--night);color:var(--snow);borde
 (function(){
 "use strict";
 
+/* ============ Test mode: open the page with ?test at the end of the address ============
+   Every game in the picker is open, and it keeps its own save, so the real progress is never touched. */
+const TEST = /[?&]test\b/.test(location.search);
+const localStorage = (() => { try{ const real = window.localStorage; if(!TEST) return real;
+  return { getItem: k => real.getItem("test:" + k), setItem: (k, v) => real.setItem("test:" + k, v), removeItem: k => real.removeItem("test:" + k) }; }catch(e){ return null; } })();
+
 /* ============ Data ============ */
 const VILLAINS = [
   { key:"joker", sig:"The boss loves jokes and playing cards.", giant:false, tiny:false, space:false, talk:{hi:"Ha ha ha ha!",good:["Ha ha! Beautiful!","Now THAT is funny! Well done!","Hee hee! Perfect!"],oops:["Ha! Nope! Try again, kiddo.","Wrong one, joker! Have another go."]}, voice:{tts:"airy",rate:1.1,pitch:1.35,srate:1.08}, name:"The Joker", e:"🃏", colour:"purple", hex:"#8e5bd6", human:true, mask:false, spikes:false, horns:false, castle:false, bald:false, moustache:false, catch:"Why so serious?", style:"giggly, jokey and full of silly puns" },
@@ -906,7 +912,7 @@ function kidBar(title, icon){
   </header>`;
 }
 function renderKid(){
-  if(!S.bossKey) return renderPick();
+  if(!S.bossKey) return testStart ? renderGames() : renderPick();
   if(S.arcade) return renderGame();
   if(S.step < 0) return renderIntro();
   const step = STEPS[Math.min(S.step, STEPS.length-1)];
@@ -978,6 +984,7 @@ const LEVEL_GAMES = ["platform","maze","dig","match","throw"], LEVELS = 6, HEIST
 const SLIPS = { whack:3, slice:3, catch:3 };   /* endless Bonk, Slicing and Catching: every third one that gets away costs a heart */
 /* a game opens once it has been beaten in a heist (stars remember that, so older heists count too) */
 function openGames(){
+  if(TEST) return new Set(GAME_CARDS.map(g => g[0]));
   const got = new Set(); Object.keys(WAL.stars).forEach(id => { const [k, title] = id.split("|"); if(["siege","final","match"].includes(title)) got.add(title); const l = (THEMES[k] || []).find(x => x.title === title); if(l) got.add(l.kind); });
   if(WAL.songs.length) got.add("final"); return got;
 }
@@ -1084,7 +1091,9 @@ function leaveGame(){
   document.getElementById("lgo").onclick = () => { $ov.innerHTML = ""; };
   document.getElementById("lex").onclick = renderGames;
 }
+let testStart = TEST;   /* the test link opens on the games */
 function renderPick(){
+  testStart = false;
   playMusic("menu");
   $app.innerHTML = `
     <div class="stack" style="display:flex;flex-direction:column;gap:14px">
