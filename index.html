@@ -964,7 +964,7 @@ const GAME_CARDS = [
    These five make more sense as a set of longer and longer levels. */
 const LEVEL_GAMES = ["platform","maze","dig","match","throw"], LEVELS = 6, HEIST_LEVELS = 4,   /* heists take turns through levels 1-4; 5 and 6 are for the picker */
   STAGES = [2, 2, 3, 3, 4, 5];
-const ROUND_TIME = { whack:75, slice:75, catch:85, crossing:70, stack:70, pong:130, shooter:240 };   /* games you can't lose by getting hurt alone also race the clock */
+const SLIPS = { whack:3, slice:8, catch:10 };   /* endless Bonk, Slicing and Catching: this many that get away cost a heart (the last two are much faster) */
 /* a game opens once it has been beaten in a heist (stars remember that, so older heists count too) */
 function openGames(){
   const got = new Set(); Object.keys(WAL.stars).forEach(id => { const [k, title] = id.split("|"); if(["siege","final","match"].includes(title)) got.add(title); const l = (THEMES[k] || []).find(x => x.title === title); if(l) got.add(l.kind); });
@@ -1728,8 +1728,7 @@ function levelHost(el, key, def, onWin){
   CLIMB = climbFor(RUN);
   const sk = RUN && RUN.game === "platform" ? Object.assign({}, def.sk, { long: RUN.level }) : def.sk || {};
   let game = GAMES[K](key, sk);
-  const roundTime = () => RUN && RUN.endless && ROUND_TIME[RUN.game] ? Math.max(8, ROUND_TIME[RUN.game] * Math.pow(.93, RUN.round)) : 0;
-  let clock = roundTime(), safe = 0, runTxt = "", roundUp = 0; const runEl = document.getElementById("krun");
+  let slips = (RUN && RUN.slips) || 0, safe = 0, runTxt = "", roundUp = 0; const runEl = document.getElementById("krun");
   /* lives: games that use api.die() show hearts; losing them all restarts the level from the beginning */
   const LIVES0 = (S.diff === "easy" ? 5 : S.diff === "hard" ? 3 : 4) + (RUN && RUN.level ? 2 : 0);   /* longer levels: two extra hearts */ let lives = sk.endless ? Math.max(1, LIVES0 - (sk.hurt || 0)) : RUN && RUN.lives ? RUN.lives : LIVES0, over = 0, heartPop = 0;
   window.__lvlState = () => ({ lives, over, game });
@@ -1737,10 +1736,11 @@ function levelHost(el, key, def, onWin){
   sfx("readygo", .7);
   const ding = () => { combo = t - lastCoin < .7 ? Math.min(combo + 1, 12) : 0; lastCoin = t; sfx("combo", .45, 1 + combo * .06); };
   let ouches = (RUN && RUN.ouches) || 0, lost = sk.hurt || (RUN && RUN.lost) || 0, stars = 0;
-  /* endless: in games without hearts of their own, every bump, missed ball or empty clock costs one */
+  /* endless: in games without hearts of their own, every bump, missed ball or third thing that gets away costs one */
   const loseHeart = () => { if(over > 0 || safe > 0 || won) return; safe = 1; lives--; lost++; heartPop = .6; flash = .6; if(lives <= 0){ over = 2.6; setTimeout(() => sfx("boom", .6), 200); } keepRun(); };
   const keepRun = () => { if(!RUN) return; RUN.lives = lives; RUN.lost = lost; RUN.ouches = ouches; if(lives <= 0 && RUN.endless) RUN.failed = true; saveLocal(); };
   const api = { ouch(s){ ouches++; flash = .4; sfx(s || "hit", .7); if(ENDL && !game.lives) loseHeart(); }, miss(){ if(ENDL && !game.lives) loseHeart(); },
+    slip(x, y){ if(!RUN || !RUN.endless || !SLIPS[RUN.game] || over > 0 || won || safe > 0) return; slips++; floats.push({ x: Math.max(40, Math.min(LW - 40, x)), y, t: 1, txt: "❌" }); sfx("wrong", .35); if(slips >= SLIPS[RUN.game]){ slips = 0; safe = 0; sfx("hit", .7); loseHeart(); } RUN.slips = slips; },
     die(s){ if(over > 0) return true; lives--; lost++; heartPop = .6; flash = .6; sfx(s || "hit", .8); keepRun(); if(lives <= 0){ over = 2.6; setTimeout(() => sfx("boom", .6), 200); return true; } return false; },
     lives: () => lives, sfx: (n, v, r) => n === "coin" ? ding() : sfx(n, v, r), say: (id) => { try{ if(bossKeyNow()) say(id); }catch(e){} }, music: (n) => playMusic(n),
     coin(n, x, y){ coinBank += (n || 1) * .5; const g = Math.floor(coinBank); if(g < 1) return; coinBank -= g; earned += g; addCoins(g); floats.push({ x: x == null ? LW/2 : x, y: y == null ? 80 : y, n: g, t: 1 }); } };
@@ -1762,11 +1762,10 @@ function levelHost(el, key, def, onWin){
     const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now; t += dt;   /* the first frame can come in slightly "before" now */
     pollPad();
     if(ready > 0){ if(!$ov.innerHTML) ready -= dt; roundUp = Math.max(0, roundUp - dt); input.pressed = {}; input.taps = []; input.released = null; }
-    else if(over > 0){ over -= dt; if(over <= 0 && ENDL){ stop(); onWin({ stars: 0, earned }); return; } if(over <= 0){ if(RUN){ RUN.round = 0; CLIMB = climbFor(RUN); } game = GAMES[K](key, sk); lives = LIVES0; ouches = 0; lost = sk.hurt || 0; keepRun(); ready = 1.7; sfx("readygo", .7); if(K === "final") playMusic("kombat1"); } }
+    else if(over > 0){ over -= dt; if(over <= 0 && ENDL){ stop(); onWin({ stars: 0, earned }); return; } if(over <= 0){ if(RUN){ RUN.round = 0; CLIMB = climbFor(RUN); } game = GAMES[K](key, sk); lives = LIVES0; ouches = 0; lost = sk.hurt || 0; slips = 0; keepRun(); ready = 1.7; sfx("readygo", .7); if(K === "final") playMusic("kombat1"); } }
     else if(!won && !$ov.innerHTML){ safe = Math.max(0, safe - dt);
-      if(clock > 0){ const c0 = Math.ceil(clock); clock -= dt; if(clock <= 5 && Math.ceil(clock) < c0) sfx("blip", .5); if(clock <= 0){ sfx("alarm", .6); safe = 0; loseHeart(); clock = Math.max(6, roundTime() * .4); } }
       if(over <= 0) game.update(dt, input, api, t); }
-    if(runEl && S.arcade && (RUN || sk.endless)){ const w = game.wave ? game.wave() : RUN ? RUN.round + 1 : 1, tx = ENDL ? `🌊 ${w} &nbsp; 🏆 ${Math.max(w, bestOf(RUN ? RUN.game : "siege"))}${clock > 0 ? ` &nbsp; <span style="color:${clock < 10 ? "#ff6a6a" : "inherit"}">⏱️ ${Math.ceil(clock)}</span>` : ""}` : `⭐ ${RUN.level}${RUN.stages > 1 ? ` &nbsp; ${"🟢".repeat(RUN.round)}🟡${"⚪".repeat(RUN.stages - RUN.round - 1)}` : ""}`; if(tx !== runTxt){ runTxt = tx; runEl.innerHTML = tx; } }
+    if(runEl && S.arcade && (RUN || sk.endless)){ const w = game.wave ? game.wave() : RUN ? RUN.round + 1 : 1, tx = ENDL ? `🌊 ${w} &nbsp; 🏆 ${Math.max(w, bestOf(RUN ? RUN.game : "siege"))}${RUN && SLIPS[RUN.game] ? ` &nbsp; ${"❌".repeat(slips)}${"⚪".repeat(SLIPS[RUN.game] - slips)}` : ""}` : `⭐ ${RUN.level}${RUN.stages > 1 ? ` &nbsp; ${"🟢".repeat(RUN.round)}🟡${"⚪".repeat(RUN.stages - RUN.round - 1)}` : ""}`; if(tx !== runTxt){ runTxt = tx; runEl.innerHTML = tx; } }
     input.pressed = {}; input.taps = []; input.released = null; input.ddx = input.ddy = 0;
     const hearts = game.lives || (RUN && RUN.endless); HUD_Y = hearts ? 30 : 0;
     game.draw(ctx, t);
@@ -1775,14 +1774,14 @@ function levelHost(el, key, def, onWin){
     if(bb && game.superPct){ const sp = Math.max(0, Math.min(1, game.superPct())); bb.style.setProperty("--p", sp); bb.classList.toggle("ready", sp >= 1); }
     if(over > 0){ ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0,0,LW,LH); ctx.fillStyle = "#ff6a6a"; ctx.font = '64px "Luckiest Guy", sans-serif'; ctx.textAlign = "center"; ctx.fillText("OH NO!", LW/2, LH/2 - 20); ctx.fillStyle = "#fff"; ctx.font = '40px "Luckiest Guy", sans-serif'; ctx.fillText(ENDL ? "WHAT A RUN! 🏆" : "TRY AGAIN! 🔁", LW/2, LH/2 + 40); }
     if(ready > 0){ ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(0,0,LW,LH); const go = ready < .5; ctx.fillStyle = go ? "#5fd3a5" : "#f2c14e"; ctx.font = `${go ? 96 : 72}px "Luckiest Guy", sans-serif`; ctx.textAlign = "center"; ctx.fillText(go ? "GO!" : RUN && roundUp > 0 ? (ENDL ? "ROUND " + (RUN.round + 1) : "PART " + (RUN.round + 1)) + "!" : (ready > 1.1 ? "READY?" : "SET…"), LW/2, LH/2 + 24); }
-    floats.forEach(f => { f.t -= dt; f.y -= 40*dt; ctx.globalAlpha = Math.max(0, f.t); ctx.fillStyle = "#ffd34d"; ctx.font = 'bold 26px Nunito, sans-serif'; ctx.textAlign = "center"; ctx.fillText(f.heart ? "+1 ❤️" : "+" + f.n + " 🪙", f.x, f.y); ctx.globalAlpha = 1; }); floats = floats.filter(f => f.t > 0);
+    floats.forEach(f => { f.t -= dt; f.y -= 40*dt; ctx.globalAlpha = Math.max(0, f.t); ctx.fillStyle = "#ffd34d"; ctx.font = 'bold 26px Nunito, sans-serif'; ctx.textAlign = "center"; ctx.fillText(f.txt ? f.txt : f.heart ? "+1 ❤️" : "+" + f.n + " 🪙", f.x, f.y); ctx.globalAlpha = 1; }); floats = floats.filter(f => f.t > 0);
     ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(LW/2 - 70, 8, 140, 34, 17) : ctx.rect(LW/2 - 70, 8, 140, 34); ctx.fill(); ctx.fillStyle = "#ffd34d"; ctx.font = 'bold 22px Nunito, sans-serif'; ctx.textAlign = "center"; ctx.fillText("🪙 " + WAL.coins, LW/2, 33);
     if(flash > 0){ flash -= dt; ctx.fillStyle = `rgba(255,80,80,${Math.max(0,flash)*.6})`; ctx.fillRect(0,0,LW,LH); }
     const pr = Math.max(0, Math.min(1, game.progress())); fill.style.width = (RUN && RUN.stages > 1 ? (RUN.round + pr) / RUN.stages * 100 : pr * 100) + "%";
     if(!won && pr >= 1 && RUN && over <= 0 && (RUN.endless || RUN.round + 1 < RUN.stages)){
       /* next round: a bit harder, one heart back, keep going */
       RUN.round++; CLIMB = climbFor(RUN); if(RUN.endless){ setBest(RUN.game, RUN.round); if(lives < LIVES0){ lives++; floats.push({ x: 60, y: 90, n: "", t: 1.4, heart: true }); } } keepRun();
-      sfx("win", .8); burst(); game = GAMES[K](key, sk); clock = roundTime(); ready = 1.9; roundUp = 1.4; Object.assign(input, { held:{}, pressed:{}, taps:[], released:null }); if(K === "final") playMusic("kombat1");
+      sfx("win", .8); burst(); game = GAMES[K](key, sk); slips = RUN.slips = 0; ready = 1.9; roundUp = 1.4; Object.assign(input, { held:{}, pressed:{}, taps:[], released:null }); if(K === "final") playMusic("kombat1");
     }
     else if(!won && pr >= 1 && over <= 0){ won = true; winT = 0; sfx("win");
       /* 1-3 stars: games with hearts count hearts lost (0 = 3 stars); others count how often he got hurt */
@@ -2233,7 +2232,7 @@ const GAMES = {
               else if(r > .9) rise(h, "gold", 1.05 / DF());
               else rise(h, r > .74 ? "bonus" : "foe", 1.4 / DF());
               api.sfx("popup", .35); } } }
-        holes.forEach(h => { if(h.up > 0){ h.up -= dt; if(h.up <= 0){ h.up = 0; h.kind = null; } } if(h.hitT > 0) h.hitT -= dt; });
+        holes.forEach(h => { if(h.up > 0){ h.up -= dt; if(h.up <= 0){ if((h.kind === "foe" || h.kind === "gold") && frenzy <= 0 && api.slip) api.slip(h.x, h.y - 50); h.up = 0; h.kind = null; } } if(h.hitT > 0) h.hitT -= dt; });
         inp.taps.forEach(p => { bonks.push({ x: p.x, y: p.y, t: .25 });
           holes.forEach(h => { if(h.up > 0 && h.kind && Math.abs(p.x - h.x) < 70 && Math.abs(p.y - (h.y - 30)) < 70){
             const k = h.kind, hx = h.x, hy = h.y - 40;
@@ -2305,6 +2304,7 @@ const GAMES = {
             for(let i=0;i<n;i++){ const r = Math.random(); const kind = launched > 4 && !hasBomb && i === 0 && r < .14 * Math.min(1.3, DF()) ? "bomb" : r > .91 ? "gold" : "item";
               launch(150 + Math.random()*500, (Math.random()-.5)*160, -(620 + Math.random()*140), kind); } } }
         items.forEach(o => { o.vy += 700 * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.rot += dt*3; if(o.cut) o.half += dt * 160; });
+        if(api.slip && frenzy <= 0) items.forEach(o => { if(o.y >= LH + 80 && !o.cut && !o.gone && o.kind !== "bomb") api.slip(o.x, LH - 40); });
         items = items.filter(o => o.y < LH + 80 && !o.gone);
         trail = inp.swipe.slice();
         if(inp.swipe.length >= 2){ const a = inp.swipe[inp.swipe.length-2], b = inp.swipe[inp.swipe.length-1];
@@ -3545,6 +3545,7 @@ const GAMES = {
           /* bombs that hit the ground go off with a little puff */
           if(o.bad && !o.dead && o.y > 418){ o.dead = true; burst(o.x, 420, "#888", 8, 110); tone(90, 90, "sawtooth", .05); }
         });
+        if(api.slip) items.forEach(o => { if(!o.dead && !o.bad && !o.sp && o.y >= LH + 40) api.slip(o.x, LH - 40); });
         items = items.filter(o => !o.dead && o.y < LH + 40);
       },
       draw(ctx, t){
