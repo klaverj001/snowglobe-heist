@@ -758,7 +758,7 @@ async function loadBuf(url){ try{ const r = await fetch(url); if(!r.ok) return n
 const SILENT = "data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA//tQxAADB8AhSmxhIIEVCSiJrDCQBTcu3UrAIwUdkRgQbFAZC1CQEwTJ9mjRvBA4UOLD8nKVOWfh+UlK3z/177OXrfOdKl7pyn3Xf//WreyTRUoAWgBgkOAGbZHBgG1OF6zM82DWbZaUmMBptgQhGjsyYqc9ae9XFz280948NMBWInljyzsNRFLPWdnZGWrddDsjK1unuSrVN9jJsK8KuQtQCtMBjCEtImISdNKJOopIpBFpNSMbIHCSRpRR5iakjTiyzLhchUUBwCgyKiweBv/7UsQbg8isVNoMPMjAAAA0gAAABEVFGmgqK////9bP/6XCykxBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq";
 let playerUnlocked = false;
 function unlockAudio(){
-  try{ const c = ac(); if(c.state === "suspended") c.resume(); }catch(e){}
+  try{ const c = ac(); if(c.state !== "running"){ const p = c.resume(); if(p && p.catch) p.catch(() => {}); } }catch(e){}
   if(!playerUnlocked){ playerUnlocked = true; try{ player.src = SILENT; const pr = player.play(); if(pr && pr.catch) pr.catch(() => {}); }catch(e){} loadBundle("picks"); }
   if(audioReady) return; audioReady = true;
   try{ musicOn = localStorage.getItem(KEY + "-music") !== "off"; }catch(e){}
@@ -896,6 +896,7 @@ function renderKid(){
   wireCommon();
   document.getElementById("grown").onclick = kidMenu;
   if(["code","snowman","lights"].includes(step.kind) && (!S.secret || S.secret.kind !== step.kind)){ S.secret = makeSecret(step.kind); push({ secret:{ step:S.step, kind:S.secret.kind, data:S.secret.data } }); }
+  finishing = null;
   PUZZLES[step.kind](document.getElementById("puzzle"), step);
 }
 
@@ -1100,7 +1101,10 @@ function nextStep(){
   pushKid(); push({ secret: S.secret ? { step:S.step, kind:S.secret.kind, data:S.secret.data } : null }); render();
   if(silentStep(STEPS[S.step])) sfx("roar", .35); else say(stepLine(STEPS[S.step]));
 }
+let finishing = null;   /* the stop that is being finished right now, so a double tap can't finish it twice */
 function stepDone(){
+  if(S.step < 0 || S.onMap || !STEPS[S.step]) return;
+  const run = S, stop = S.gameId + ":" + S.step; if(finishing === stop) return; finishing = stop;
   chime();
   /* no coin bonus for finishing: coins are only picked up inside the games */
   const st = STEPS[S.step];
@@ -1110,7 +1114,7 @@ function stepDone(){
     return;
   }
   /* back to the heist map: the boss hops to the next stop */
-  sayThen(pickVar("good"), () => { S.onMap = true; S.mapFrom = S.step; pushKid(); render(); });
+  sayThen(pickVar("good"), () => { if(S !== run || S.gameId + ":" + S.step !== stop || S.onMap) return; S.onMap = true; S.mapFrom = S.step; pushKid(); render(); });
 }
 function showClue(c){
   $ov.innerHTML = `<div class="ov"><div class="ov-in">
@@ -1125,14 +1129,14 @@ function showClue(c){
 function kidMenu(){
   $ov.innerHTML = `<div class="ov"><div class="ov-in">
     <h2>Grown-up menu</h2>
-    <button class="btn-gold" id="km-skip">Skip this puzzle</button>
+    ${S.step >= 0 && !S.onMap && !S.done && STEPS[S.step] && STEPS[S.step].kind !== "finale" ? `<button class="btn-gold" id="km-skip">Skip this puzzle</button>` : ""}
     <button class="btn-ghost" id="km-music">${musicOn ? "🔇 Music off" : "🎵 Music on"}</button>
     <div class="row" style="justify-content:center">${Object.entries(DIFFS).map(([k,d])=>`<button class="diffbtn" data-kd="${k}" aria-pressed="${(S.diff||"normal")===k}">${d.label}</button>`).join("")}</div>
     <button class="btn" id="km-new">Start a new heist</button>
     <button class="btn-ghost" id="km-reset" style="color:#ff8a8a">🧹 Reset all progress</button>
     <button class="btn-ghost" id="km-x">Close</button>
   </div></div>`;
-  document.getElementById("km-skip").onclick = () => { $ov.innerHTML = ""; stepDone(); };
+  const skip = document.getElementById("km-skip"); if(skip) skip.onclick = () => { $ov.innerHTML = ""; stepDone(); };
   document.getElementById("km-music").onclick = () => { toggleMusic(); $ov.innerHTML = ""; };
   $ov.querySelectorAll("[data-kd]").forEach(b => b.onclick = () => { S.diff = b.dataset.kd; saveDiff(); saveLocal(); $ov.innerHTML = ""; render(); });
   document.getElementById("km-new").onclick = () => { $ov.innerHTML = ""; hushAll(); S = Object.assign(freshKid(), { mode:"kid", diff: S.diff }); lastSay = ""; render(); };
@@ -1591,20 +1595,30 @@ function levelHost(el, key, def, onWin){
   let last = performance.now(), won = false, alive = true, flash = 0, winT = 0, t = 0, earned = 0, floats = [], ready = 1.7, combo = 0, lastCoin = -9;
   sfx("readygo", .7);
   const ding = () => { combo = t - lastCoin < .7 ? Math.min(combo + 1, 12) : 0; lastCoin = t; sfx("combo", .45, 1 + combo * .06); };
-  let ouches = 0, lost = 0, stars = 0;
+  let ouches = 0, lost = sk.hurt || 0, stars = 0;
   const api = { ouch(s){ ouches++; flash = .4; sfx(s || "hit", .7); },
     die(s){ if(over > 0) return true; lives--; lost++; heartPop = .6; flash = .6; sfx(s || "hit", .8); if(lives <= 0){ over = 2.6; setTimeout(() => sfx("boom", .6), 200); return true; } return false; },
     lives: () => lives, sfx: (n, v, r) => n === "coin" ? ding() : sfx(n, v, r), say: (id) => { try{ if(bossKeyNow()) say(id); }catch(e){} }, music: (n) => playMusic(n),
     coin(n, x, y){ coinBank += (n || 1) * .5; const g = Math.floor(coinBank); if(g < 1) return; coinBank -= g; earned += g; addCoins(g); floats.push({ x: x == null ? LW/2 : x, y: y == null ? 80 : y, n: g, t: 1 }); } };
   let coinBank = 0;
   const stop = () => { alive = false; removeEventListener("keydown", kd); removeEventListener("keyup", ku); removeEventListener("resize", fit); try{ ro && ro.disconnect(); }catch(_){} };
+  /* safety net: if something goes wrong in one frame, skip that frame and keep the game running */
+  let glitches = 0;
   function frame(now){
     if(!alive) return;
     if(!document.body.contains(cv)) return stop();
+    try{ step(now); }catch(e){
+      if(glitches++ < 5) console.warn("level glitch", K, e);
+      try{ for(let i = 0; i < 12; i++) ctx.restore(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.setLineDash([]); }catch(_){}
+      input.pressed = {}; input.taps = []; input.released = null; input.ddx = input.ddy = 0;
+    }
+    if(alive) requestAnimationFrame(frame);
+  }
+  function step(now){
     const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt;
     pollPad();
     if(ready > 0){ if(!$ov.innerHTML) ready -= dt; input.pressed = {}; input.taps = []; input.released = null; }
-    else if(over > 0){ over -= dt; if(over <= 0){ game = GAMES[K](key, sk); lives = LIVES0; ouches = 0; lost = K === "siege" ? 2 : 0; ready = 1.7; sfx("readygo", .7); if(K === "final") playMusic("kombat1"); } }
+    else if(over > 0){ over -= dt; if(over <= 0){ game = GAMES[K](key, sk); lives = LIVES0; ouches = 0; lost = sk.hurt || 0; ready = 1.7; sfx("readygo", .7); if(K === "final") playMusic("kombat1"); } }
     else if(!won && !$ov.innerHTML) game.update(dt, input, api, t);
     input.pressed = {}; input.taps = []; input.released = null; input.ddx = input.ddy = 0;
     HUD_Y = game.lives ? 30 : 0;
@@ -1627,7 +1641,6 @@ function levelHost(el, key, def, onWin){
       for(let i = 0; i < 3; i++){ const at = .4 + i * .35, k = Math.max(0, Math.min(1, (winT - at) * 4)), got = i < stars; const x = LW/2 + (i - 1) * 90, y = LH/2 + 50 - (i === 1 ? 14 : 0);
         ctx.save(); ctx.translate(x, y); const sc = got ? (k < 1 ? k * 1.4 : 1 + Math.sin(winT * 6 + i) * .05) : 1; ctx.scale(sc || .01, sc || .01); ctx.globalAlpha = got ? 1 : .25; emoji(ctx, "⭐", 0, 0, 74); ctx.restore(); ctx.globalAlpha = 1; }
       if(winT > 2.9){ stop(); onWin(); return; } }
-    requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 }
@@ -2286,7 +2299,7 @@ const GAMES = {
     ];
     const CARDS = EASY ? TOWERS.slice(0, 2) : TOWERS, CW = 118, cardX = i => 196 + i * (CW + 4);
     const upCost = tw => tw.lv >= 3 ? 0 : Math.round(tw.def.cost * (tw.lv === 1 ? .9 : 1.5) * (EASY ? .7 : 1) / 5) * 5;
-    const sellFor = tw => Math.round(tw.paid * .7 / 5) * 5;
+    const sellFor = tw => going ? Math.round(tw.paid * .7 / 5) * 5 : tw.paid;   /* between waves he can move towers for free */
     const FOES = {
       soldier: { e:"💂", hp:4,  sp:50, size:32, pay:6 },
       mouse:   { e:"🐭", hp:2.6,sp:92, size:27, pay:5 },
@@ -2319,14 +2332,14 @@ const GAMES = {
     let flakes = EASY ? 190 : HARD ? 240 : 220, wave = 0, going = false, queue = [], qT = 0, foes = [], shots = [], parts = [], pops = [], conf = [], sel = null, boss = null;
     let banner = "BUILD A TOWER! ❄️", bannerT = 2.6, shake = 0, noCash = 0, winT = 0, built = 0, beaten = 0, frameT = 0;
     /* out of hearts? try the same wave again with the same towers, plus a few extra snowflakes to fix the plan */
-    const save = () => { sk.save = { wave, flakes, beaten, tries: 0, tw: SPOTS.map(s => s.tw && [s.tw.def.id, s.tw.lv, s.tw.paid]) }; };
-    if(sk.save){ const v = sk.save; v.tries++; wave = v.wave; flakes = v.flakes + 50 * v.tries; beaten = v.beaten;
-      v.tw.forEach((a, i) => { if(a){ SPOTS[i].tw = { def: TOWERS.find(d => d.id === a[0]), lv: a[1], cool: .3, paid: a[2], pop: 0, kick: 0, ang: 0 }; built++; } }); banner = "MAKE IT STRONGER! 💪"; const m = musicForStep(); if(m) playMusic(m); }
+    const save = () => { sk.save = { wave, flakes, beaten, tries: 0, tw: SPOTS.map(s => s.tw && [s.tw.def.id, s.tw.lv, s.tw.paid]) }; saveLocal(); };
+    if(sk.save){ const v = sk.save, again = sk.failed; if(again) v.tries++; sk.failed = false; wave = v.wave; flakes = v.flakes + 50 * v.tries; beaten = WAVES.slice(0, wave).flat().reduce((a, g) => a + g[1], 0);
+      v.tw.forEach((a, i) => { if(a){ SPOTS[i].tw = { def: TOWERS.find(d => d.id === a[0]), lv: a[1], cool: .3, paid: a[2], pop: 0, kick: 0, ang: 0 }; built++; } }); banner = again ? "MAKE IT STRONGER! 💪" : "WELCOME BACK! 👋"; saveLocal(); const m = musicForStep(); if(m) playMusic(m); }
     const TOTAL = WAVES.flat().reduce((a, g) => a + g[1], 0);
     const say = (s, k) => { banner = s; bannerT = k || 1.8; };
     const pop = (txt, x, y, col, size) => { if(pops.length < 30) pops.push({ txt, x, y, col: col || "#ffd34d", size: size || 22, t: .9 }); };
     const burst = (x, y, col, n, sp) => { if(parts.length > 220) return; for(let i = 0; i < n; i++){ const a = Math.random()*7, v = (sp || 150) * (.3 + Math.random()*.8); parts.push({ x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v - 50, t: .5, col, s: 3 + Math.random()*4 }); } };
-    const startWave = api => { const tries = sk.save && sk.save.wave === wave ? sk.save.tries : 0; save(); sk.save.tries = tries; sk.save.flakes -= 50 * tries; going = true; sel = null; queue = []; let first = true; WAVES[wave].forEach(([k, n, gap]) => { for(let i = 0; i < n; i++){ queue.push({ k, wait: first ? .3 : i === 0 ? 2 : gap }); first = false; } }); qT = queue[0].wait; say(wave === WAVES.length - 1 ? "LAST WAVE!" : `WAVE ${wave + 1}!`); api.sfx("alarm", .4); };
+    const startWave = api => { const tries = sk.save && sk.save.wave === wave ? sk.save.tries : 0; save(); sk.save.tries = tries; sk.save.flakes -= 50 * tries; saveLocal(); going = true; sel = null; queue = []; let first = true; WAVES[wave].forEach(([k, n, gap]) => { for(let i = 0; i < n; i++){ queue.push({ k, wait: first ? .3 : i === 0 ? 2 : gap }); first = false; } }); qT = queue[0].wait; say(wave === WAVES.length - 1 ? "LAST WAVE!" : `WAVE ${wave + 1}!`); api.sfx("alarm", .4); };
     const hurtFoe = (f, d, api) => { if(f.dead) return; f.hp -= d; f.hurt = .12; if(f.hp > 0) return;
       f.dead = true; f.dieT = FOES[f.k].boss ? 1.1 : .5; if(!f.extra) beaten++; const pay = FOES[f.k].pay; flakes += pay; pop(`+${pay} ❄️`, f.x, f.y - 24); burst(f.x, f.y - 8, f.air ? "#ff5a6a" : "#ffd34d", FOES[f.k].boss ? 70 : 9, FOES[f.k].boss ? 320 : 0); api.sfx("popup", .35);
       if(f.k !== "soldier" || Math.random() < .5) api.coin(FOES[f.k].boss ? 10 : 1, f.x, f.y - 30);
@@ -2402,7 +2415,7 @@ const GAMES = {
           let best = null, bd = 42; SPOTS.forEach(s => { const d = Math.hypot(s.x - p.x, s.y - p.y); if(d < bd){ bd = d; best = s; } });
           sel = best === sel ? null : best; if(best) api.sfx("blip", .5);
         });
-        if(!going) return;
+        if(!going){ if(!built && flakes < TOWERS[0].cost) flakes = TOWERS[0].cost; return; }
         /* toys arrive one by one */
         if(queue.length){ qT -= dt; if(qT <= 0){ const { k } = queue.shift(), F = FOES[k], hp = F.hp * HPK * (.62 + wave * (HARD ? .33 : .24)); const f = { k, s: 0, hp, max: hp, air: F.air, slow: 1, hurt: 0, ph: 0, ph0: Math.random() * 6, dir: 1, x: -40, y: 98 }; foes.push(f); if(queue.length) qT = queue[0].wait;
             if(F.boss){ boss = f; f.act = 3.5; say(F.name + "!", 2.6); api.sfx("roar", 1); api.sfx("alarm", .5); api.music("boss2"); shake = .9; } } }
@@ -2418,7 +2431,7 @@ const GAMES = {
           if(f.s >= LEN){ shake = .4; burst(HOME.x, HOME.y, "#ff6a6a", 14);
             /* the boss bounces back to the start, so he always has to be beaten */
             if(FOES[f.k].boss){ f.s = 0; f.x = -40; f.y = 98; say("HE'S COMING BACK!"); } else { f.dead = true; f.dieT = 0; if(!f.extra) beaten++; }
-            if(api.die()) return; } }
+            sk.hurt = (sk.hurt || 0) + 1; const out = api.die(); if(out) sk.failed = true; saveLocal(); if(out) return; } }
         /* towers pick the toy that is closest to the loot */
         SPOTS.forEach(s => { const tw = s.tw; if(!tw) return; if(tw.ice > 0){ tw.ice -= dt; return; } if(!tw.def.rate) return; const d = tw.def, L = tw.lv - 1; tw.cool -= dt;
           let tg = null; foes.forEach(f => { if(!f.dead && f.x > 0 && (d.air || !f.air) && Math.hypot(f.x - s.x, f.y - s.y) < d.range[L] && (!tg || f.s > tg.s)) tg = f; }); if(!tg) return;
@@ -4290,17 +4303,18 @@ const PUZZLES = {
           const q = el.querySelector(".pattern .q"); q.textContent = p.a; q.classList.add("solved"); b.classList.add("right");
           el.querySelector(".pattern").classList.add("done"); el.querySelectorAll("[data-o]").forEach(x => { if(x !== b) x.classList.add("faded"); });
           [660, 880, 1046].forEach((f, i) => setTimeout(() => tone(f, 140, "triangle"), i * 110)); sfx("correct", .6); burst();
-          r++; setTimeout(() => { delete el.dataset.busy; if(r === PATTERNS.length) stepDone(); else draw(); }, 1400); }
+          r++; setTimeout(() => { if(r >= PATTERNS.length) return stepDone(); delete el.dataset.busy; draw(); }, 1400); }
         else { b.classList.remove("wrong"); void b.offsetWidth; b.classList.add("wrong"); buzz(); sayAny("oops"); }
       });
     };
     draw();
   },
   action(el, st){ levelHost(el, S.bossKey, THEMES[S.bossKey][st.lv], () => stepDone()); },
-  siege(el){ levelHost(el, S.bossKey, { kind:"siege", sk:{} }, () => stepDone()); },
+  siege(el){ S.sub = S.sub || {}; levelHost(el, S.bossKey, { kind:"siege", sk: S.sub.siege = S.sub.siege || {} }, () => stepDone()); },
   final(el){ levelHost(el, S.bossKey, { kind:"final", sk:{ fire:"💥 FIRE" } }, () => stepDone()); },
   finale(el){
     /* one big animation, no tapping: the boss swoops in, grabs the snowglobe, it activates and summons the treasure chest */
+    const { setTimeout, setInterval } = stageTimers(el);
     const b = boss();
     el.innerHTML = `<div class="fin-stage"><div class="fin-lift" id="flift"><div class="fin-boss" id="fboss" style="background:${b.hex}">${face(b)}<span class="fin-hands" aria-hidden="true">🙌</span></div>
       <div id="globe">${treasureGlobe("🎄")}</div></div></div>`;
@@ -4313,7 +4327,7 @@ const PUZZLES = {
       clearInterval(shimmer); sfx("powerup", .9);
       /* the snowglobe's magic wakes up: it shakes, glows and swirls sparkles */
       g.querySelector(".tglobe").classList.add("casting");
-      const cfx = makeFX(); const gr = () => { const r = g.querySelector(".torb").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 }; };
+      const cfx = makeFX(el); const gr = () => { const r = g.querySelector(".torb").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 }; };
       let k = 0; const sw = setInterval(() => { const c = gr(); cfx.swirl(c.x, c.y, c.r * 1.1, 14); if(++k % 3 === 0) tone(700 + k * 60, 70, "sine", .05); }, 90);
       setTimeout(() => { const c = gr(); cfx.ring(c.x, c.y, "#c8a0ff", 260); cfx.spark(c.x, c.y, 80, 500); sfx("boom", .5); }, 1300);
       setTimeout(() => { clearInterval(sw); cfx.stop(); treasureReward(el, true); }, 1500);
@@ -4339,7 +4353,7 @@ function winSpeech(){
 /* beating a heist unlocks that villain's own song for the jukebox */
 function unlockSong(k){ if(!k || WAL.songs.includes(k)) return false; WAL.songs.push(k); if(!WAL.fresh.includes(k)) WAL.fresh.push(k); saveWallet(); return true; }
 /* full-screen particle fireworks for the treasure chest (coins, gems, sparks, light) */
-function makeFX(){
+function makeFX(owner){
   const cv = document.createElement("canvas"); cv.className = "fxcanvas"; document.body.appendChild(cv);
   const ctx = cv.getContext("2d"); let W = 0, H = 0, dpr = 1;
   const size = () => { dpr = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
@@ -4366,7 +4380,7 @@ function makeFX(){
     count: () => P.filter(p => p.k === "coin" || p.k === "gem").length
   };
   const frame = now => {
-    if(!alive) return; if(!document.body.contains(cv)) return;
+    if(!alive) return; if(!document.body.contains(cv)) return; if(owner && !owner.isConnected) return api.stop();
     const dt = Math.min(.04, (now - last) / 1000); last = now;
     ctx.clearRect(0, 0, W, H);
     const floor = H - 24;
@@ -4399,7 +4413,13 @@ function makeFX(){
 }
 
 /* grabbing the snowglobe: a shower of treasure coins, then Henry picks one prize */
+function stageTimers(el){
+  return { setTimeout: (f, ms) => window.setTimeout(() => { if(el.isConnected) f(); }, ms),
+    setInterval: (f, ms) => { const id = window.setInterval(() => { if(el.isConnected) f(); else clearInterval(id); }, ms); return id; } };
+}
 function treasureReward(el, auto){
+  /* if he leaves the ending early (new heist, restart), everything still waiting to happen is dropped */
+  const { setTimeout, setInterval } = stageTimers(el);
   const b = boss(), COINS = DF() < 1 ? 40 : DF() > 1.3 ? 90 : 60, BAG = DF() < 1 ? 30 : DF() > 1.3 ? 60 : 45;
   const unowned = HATS.filter(h => !WAL.owned.includes(h.id)), pickOne = arr => arr.length ? arr[Math.floor(Math.random() * arr.length)] : null;
   /* offer something nice: from the fancier half of what he doesn't own yet */
@@ -4425,7 +4445,7 @@ function treasureReward(el, auto){
   let taps = 0, opened = false;
   const chw = document.getElementById("chw");
   const tapHint = setInterval(() => { if(!document.getElementById("chest") || opened) return clearInterval(tapHint); chw.classList.remove("wob"); void chw.offsetWidth; chw.classList.add("wob"); }, 1800);
-  const fx = makeFX();
+  const fx = makeFX(el);
   /* the mini snowglobe beams its magic down and the chest appears out of thin air */
   const gpos = () => { const r = document.querySelector("#mglobe .torb").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
   setTimeout(() => { const g = gpos(), c = cpos(); fx.stream(g.x, g.y, c.x, c.y, 70); sfx("powerup", .8); }, 150);
@@ -4448,7 +4468,7 @@ function treasureReward(el, auto){
       chw.classList.remove("charge"); chw.classList.add("open"); const mg = document.getElementById("mglobe"); if(mg) mg.classList.add("away"); const mb = document.getElementById("mbeam"); if(mb) mb.remove();
       const c2 = cpos(); fx.explode(c2.x, c2.y - 10, 150, 45);
       sfx("unlock", 1); sfx("boom", .7); setTimeout(() => sfx("powerup", .9), 120); setTimeout(() => sfx("victory", .5), 300); burst();
-      const fl = document.createElement("div"); fl.className = "flashw"; document.body.appendChild(fl); setTimeout(() => fl.remove(), 700);
+      const fl = document.createElement("div"); fl.className = "flashw"; document.body.appendChild(fl); window.setTimeout(() => fl.remove(), 700);
       document.getElementById("rwcoins").style.display = "";
       /* then every coin and gem gets vacuumed into the coin counter */
       setTimeout(() => {
@@ -4510,6 +4530,7 @@ function treasureReward(el, auto){
 }
 /* a whole screen for a newly unlocked song: the lock bursts, the record appears, press PLAY */
 function showSongUnlock(el, done){
+  const { setTimeout } = stageTimers(el);
   const b = boss(); stopMusic(); musicWant = null;
   const notes = Array.from({ length: 14 }, (_, i) => `<i style="left:${(i * 53) % 96}%;animation-delay:${(i * .37) % 3}s;font-size:${1.6 + (i % 3) * .7}rem">${["🎵","🎶","🎼","🎵"][i % 4]}</i>`).join("");
   el.innerHTML = `<div class="su"><div class="su-notes" aria-hidden="true">${notes}</div>
@@ -4518,7 +4539,7 @@ function showSongUnlock(el, done){
         <div class="su-rec" id="surec" style="--vc:${b.hex}"><div class="su-disc"><span class="su-label">${face(b)}</span></div></div></div>
       <div class="su-eq" id="sueq" aria-hidden="true">${Array.from({ length: 16 }, (_, i) => `<i style="animation-delay:${(i * .07) % .5}s"></i>`).join("")}</div>
       <div class="su-btns"><button class="su-play" id="suplay" aria-label="Play the new song">▶</button><button class="gobtn su-go" id="sugo" aria-label="Next"><span class="gotx">➡️</span></button></div></div>`;
-  const fx = makeFX(), lock = document.getElementById("sulock"), rec = document.getElementById("surec"), play = document.getElementById("suplay"), go = document.getElementById("sugo"), eq = document.getElementById("sueq");
+  const fx = makeFX(el), lock = document.getElementById("sulock"), rec = document.getElementById("surec"), play = document.getElementById("suplay"), go = document.getElementById("sugo"), eq = document.getElementById("sueq");
   const ctr = e => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
   lock.classList.add("shake"); for(let i = 0; i < 6; i++) setTimeout(() => { sfx("clink", .6, 1 + i * .15); const c = ctr(lock); fx.spark(c.x, c.y, 14 + i * 6, 260 + i * 60); }, 200 + i * 200);
   setTimeout(() => {
