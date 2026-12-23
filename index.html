@@ -1042,9 +1042,9 @@ function runFor(){
   const st = S.arcade.step; if(st.game === "siege") return null;
   return S.sub.run = S.sub.run || (st.endless ? { game: st.game, endless:true, round:0, best0: bestOf(st.game) } : { game: st.game, level: st.level, stages: stagesOf(st.game, st.level), round:0 });
 }
-/* how much harder each endless round gets. Kept gentle so a run lasts; Bonk! is easier to keep up with, so it climbs faster */
-const PACE = { whack:.12, catch:.05, slice:.06, final:.09, battle:.09, shooter:.09, defense:.09 };
-const climbFor = r => !r ? 1 : r.endless ? 1 + r.round * (PACE[r.game] || .07) : 1 + (r.level - 1) * .06 + r.round * .05;
+/* how much harder each endless round gets. Kept gentle so a run lasts; Bonk! is easier to keep up with, so it climbs faster and faster */
+const PACE = { whack:.12, catch:.05, slice:.04, final:.09, battle:.09, shooter:.09, defense:.09 };
+const climbFor = r => !r ? 1 : r.endless ? 1 + r.round * (PACE[r.game] || .07) + (r.game === "whack" ? r.round * r.round * .12 : 0) : 1 + (r.level - 1) * .06 + r.round * .05;
 function endlessResult(){ const g = S.arcade.step.game, r = S.sub.run, sv = S.sub.siege || {}; const n = (r ? r.round : sv.save ? sv.save.wave : 0) + 1, before = (r ? r.best0 : sv.best0) || 0; return { wave: n, best: Math.max(n, bestOf(g)), isBest: n > before && before > 0 }; }
 const levelStars = (g, level, stars) => { const L = WAL.lvl[g] = WAL.lvl[g] || {}; if((L[level] || 0) < stars) L[level] = stars; };
 /* a level game finished in a heist: next heist gets its next level, and the stars count in the picker too */
@@ -2212,7 +2212,7 @@ const GAMES = {
   whack(key, sk){
     sk = Object.assign({ popper:"💂", bonus:"🎁", fx:"💦", bg:"#2a1040", flags:["#8e5bd6","#3fa34d"] }, sk);
     const holes = []; for(let r=0;r<2;r++) for(let c=0;c<4;c++) holes.push({ x: 130 + c*180, y: 190 + r*160, up:0, dur:1, kind:null, hitT:0 });
-    let score = 0, timer = .8; const GOAL = DN(34);
+    let score = 0, timer = .8; const GOAL = S.arcade ? 26 : DN(34);
     /* extras: golden poppers (2 points), bombs not to hit, hit streak combo, a FRENZY moment, hammer bonks, particles, pop text, shake */
     let combo = 0, comboT = 0, frenzy = 0, frenzyDone = false, shake = 0, spawned = 0, parts = [], pops = [], bonks = [], lastT = -1, banner = null, bannerT = 0, finale = false;
     const burst = (x, y, col, k, sp) => { if(parts.length > 260) return; for(let i=0;i<k;i++){ const a = Math.random()*7, v = (sp || 260) * (.3 + Math.random()*.8); parts.push({ x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v - 120, life: .45 + Math.random()*.4, col }); } };
@@ -2302,7 +2302,7 @@ const GAMES = {
         if(frenzy > 0) frenzy -= dt;
         spawn -= dt; if(spawn <= 0){
           if(frenzy > 0){ spawn = .55; const n = 3; for(let i=0;i<n;i++){ const x = 160 + i * 240 + (Math.random()-.5)*60; launch(x, (LW/2 - x) * .25, -(640 + Math.random()*100), Math.random() < .2 ? "gold" : "item"); } api.sfx("whoosh", .4); }
-          else { spawn = S.arcade ? (1.15 + Math.random()*.5) / CLIMB : .7 + Math.random()*.5; const n = Math.random() < (S.arcade ? Math.min(.6, (CLIMB - 1) * .6) : .3) ? 2 : 1; const hasBomb = items.some(o => o.kind === "bomb" && !o.cut);
+          else { spawn = S.arcade ? (1.45 + Math.random()*.5) / CLIMB : .7 + Math.random()*.5; const n = Math.random() < (S.arcade ? Math.min(.6, (CLIMB - 1) * .5) : .3) ? 2 : 1; const hasBomb = items.some(o => o.kind === "bomb" && !o.cut);
             for(let i=0;i<n;i++){ const r = Math.random(); const kind = launched > 4 && !hasBomb && i === 0 && r < .14 * Math.min(1.3, DF()) ? "bomb" : r > .91 ? "gold" : "item";
               launch(150 + Math.random()*500, (Math.random()-.5)*160, -(620 + Math.random()*140), kind); } } }
         items.forEach(o => { o.vy += 700 * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.rot += dt*3; if(o.cut) o.half += dt * 160; });
