@@ -295,6 +295,13 @@ body.kidmode .wrap{max-width:none;padding-block:8px;height:100dvh;height:calc(10
 .songpick button .fw,.songpick button .portrait{width:100%;height:100%;display:block;border-radius:50%;overflow:hidden}
 .songpick button[aria-pressed=true]{border-color:#7dffb8;box-shadow:0 0 0 4px rgba(125,255,184,.35),0 0 18px rgba(125,255,184,.5);transform:scale(1.1)}
 .songpick .sp-mic{position:absolute;right:-6px;bottom:-6px;font-size:1.1rem}
+.gcard{position:relative;border-radius:22px;padding:12px 8px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#fff;font-weight:900;font-size:1rem;min-height:132px;border:4px solid rgba(255,255,255,.16)}
+.gcard:active{transform:scale(.95)}.gcard .big{font-size:3.5rem;line-height:1.1}.gcard.top{grid-column:span 2;border-color:#ffd34d}.gcard.locked .big{filter:grayscale(1) brightness(.35)}.gcard.locked{color:#8a94b0}.gcard .glock{font-size:1.5rem;line-height:1}.gcard.shake{animation:jshake .35s}#krun:not(:empty){font-weight:900;font-size:1.05rem}
+.gcard .best{background:rgba(0,0,0,.35);border-radius:999px;padding:2px 12px}
+@media (max-height:520px){.gres{gap:8px}.gres .boss-face{display:none}.gres .gbtns button{font-size:2.2rem;padding:8px 30px}}
+.gcard .fw,.gcard .portrait,.gcard .art{width:84px;height:84px}
+.gres{display:flex;flex-direction:column;align-items:center;gap:18px;text-align:center}.gres .gstars{font-size:clamp(3rem,12vh,6rem);line-height:1}.gres .gstars i{font-style:normal;opacity:.2;filter:grayscale(1)}.gres .gstars i.on{opacity:1;filter:none}
+.gres .gwave{font-size:clamp(2.4rem,9vh,4.6rem);font-weight:900;color:#ffd34d}.gres .gbtns{display:flex;gap:20px}.gres .gbtns button{font-size:3rem;border-radius:26px;padding:14px 38px;border:4px solid #fff}
 .jbox{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:12px}
 .jbtn{position:relative;border-radius:20px;padding:12px 8px 10px;display:flex;flex-direction:column;align-items:center;gap:4px;color:#fff;font-weight:900;font-size:1.6rem;border:4px solid transparent;min-height:118px;justify-content:center;background:#2a3358}
 .jbtn .fw,.jbtn .portrait{width:64px;height:64px}
@@ -813,6 +820,7 @@ const shuffle = a => { a = a.slice(); for(let i=a.length-1;i>0;i--){ const j = M
 function setBossColour(){ document.documentElement.style.setProperty("--boss", S.mode === "kid" && S.bossKey ? boss().hex : "#8e5bd6"); }
 
 function render(){
+  CLIMB = 1;
   setBossColour(); saveLocal(); playMusic(musicForStep()); document.body.classList.remove("kidmode");
   if(!S.mode || S.mode === "det") S.mode = "kid";
   if(S.mode === "kid") return renderKid();
@@ -864,6 +872,7 @@ function wireCommon(){
   document.querySelectorAll("[data-ask]").forEach(b => b.onclick = () => askBoss(b.dataset.ask));
   const bf = document.getElementById("bossface"); if(bf) bf.onclick = tapBoss;
   const ks = document.getElementById("kshop"); if(ks) ks.onclick = () => openShop(S.bossKey);
+  const kg = document.getElementById("kgames"); if(kg) kg.onclick = leaveGame;
   const m = document.getElementById("t-mic"); if(m) m.onclick = toggleMic;
 }
 function refreshTalk(){ const tb = document.getElementById("talkbar"); if(tb){ tb.outerHTML = talkBar(); wireCommon(); } }
@@ -873,10 +882,10 @@ function kidBar(title, icon){
   const dots = STEPS.map((s,i) => `<i class="${i<S.step||S.done?"d":""} ${i===S.step&&!S.done?"n":""} ${s.kind==="action"?"a":""}"></i>`).join("");
   return `<header class="kbar">
     <button class="boss-face kface ${speakingNow?"talking":""}" id="bossface" aria-label="Tap ${esc(b.name)}">${face(b)}<span class="waves" aria-hidden="true"><i></i><i></i><i></i></span></button>
-    <div class="ktitle"><h2><span aria-hidden="true">${icon}</span> ${esc(title)}</h2><div class="kdots" aria-hidden="true">${dots}</div></div>
+    <div class="ktitle"><h2><span aria-hidden="true">${icon}</span> ${esc(title)}</h2><div class="kdots" id="krun" aria-hidden="true">${S.arcade ? "" : dots}</div></div>
     <div class="kcoin" aria-label="Coins">🪙 <b id="kcoins">${WAL.coins}</b></div>
     <div class="kbtns">
-      <button id="kshop" aria-label="Hat shop">🎩</button>
+      ${S.arcade ? `<button id="kgames" aria-label="Back to the games">🎮</button>` : `<button id="kshop" aria-label="Hat shop">🎩</button>`}
       <button id="replay" aria-label="Say it again">🔁</button>
       <button data-ask="help" aria-label="Help">❓</button>
       <button data-ask="hard" aria-label="Too hard">😟</button>
@@ -887,6 +896,7 @@ function kidBar(title, icon){
 }
 function renderKid(){
   if(!S.bossKey) return renderPick();
+  if(S.arcade) return renderGame();
   if(S.step < 0) return renderIntro();
   const step = STEPS[Math.min(S.step, STEPS.length-1)];
   if(S.done) return renderWin();
@@ -941,13 +951,123 @@ function renderJukebox(){
   document.getElementById("jback").onclick = () => { musicWant = null; stopMusic(); renderPick(); };
   mark();
 }
+/* ============ Game picker: play any game on its own, outside a heist ============ */
+const GAME_CARDS = [
+  ["siege","🏰","Snowglobe Defense","#2f6ad0"], ["platform","🏃","Jump & Run","#c0702a"],
+  ["final","🥜","Nutcracker King","#a8322c"], ["match","🧊","Ice Keys","#2a8fb8"], ["defense","🧟","Zombie Garden","#3f8f3a"], ["battle","🥊","Big Battle","#b04a1e"],
+  ["shooter","🚀","Space Blaster","#3a3a9a"], ["lanes","🏎️","Racing","#b83a5a"], ["pacman","🟡","Gobble Maze","#8a6a10"],
+  ["throw","🎯","Throwing","#8a4a2a"], ["breakout","🧱","Brick Breaker","#9a3a3a"], ["runner","💨","Speed Run","#2a7ad0"], ["fly","🎈","Flying","#2a9aa8"],
+  ["slice","⚔️","Slicing","#7a2a4a"], ["whack","🔨","Bonk!","#7a3a9a"], ["dig","⛏️","Digging","#5a4a3a"], ["maze","🗝️","Sneaky Maze","#3a6a4a"],
+  ["stack","🏗️","Build a Tower","#6a5a8a"], ["crossing","🐸","Crossing","#2f7a4a"], ["catch","🧺","Catching","#c08a1a"], ["pong","🏓","Ping Pong","#4a5a9a"]
+];
+/* most games run endlessly: round after round, faster and harder, until the hearts are gone.
+   These five make more sense as a set of longer and longer levels. */
+const LEVEL_GAMES = ["platform","maze","dig","match","throw"], LEVELS = 6, STAGES = [2, 2, 3, 3, 4, 5];
+const ROUND_TIME = { whack:75, slice:75, catch:85, crossing:70, stack:70, pong:130, shooter:240 };   /* games you can't lose by getting hurt alone also race the clock */
+/* a game opens once it has been beaten in a heist (stars remember that, so older heists count too) */
+function openGames(){
+  const got = new Set(); Object.keys(WAL.stars).forEach(id => { const [k, title] = id.split("|"); if(["siege","final","match"].includes(title)) got.add(title); const l = (THEMES[k] || []).find(x => x.title === title); if(l) got.add(l.kind); });
+  if(WAL.songs.length) got.add("final"); return got;
+}
+const newGames = () => [...openGames()].filter(g => !WAL.seen.includes(g)).length;
+function gameVersions(id){
+  const c = GAME_CARDS.find(g => g[0] === id), extra = { game:id, endless: !LEVEL_GAMES.includes(id) };
+  if(["siege","final","match"].includes(id)) return VILLAINS.map(v => ({ key: v.key, icon: "", step: Object.assign({ id, kind: id === "match" ? "find" : id, icon: c[1], title: c[2] }, extra) }));
+  return VILLAINS.flatMap(v => THEMES[v.key].map((l, lv) => ({ l, lv })).filter(x => x.l.kind === id).map(({ l, lv }) => ({ key: v.key, icon: l.icon, step: Object.assign({ id: "g" + lv, kind: "action", lv, own: lv === 0, icon: l.icon, title: l.title }, extra) })));
+}
+const bestOf = g => WAL.best[g + "-" + (S.diff || "normal")] || 0;
+const bestWave = () => bestOf("siege");
+function setBest(g, n){ const id = g + "-" + (S.diff || "normal"); if((WAL.best[id] || 0) < n){ WAL.best[id] = n; saveWallet(); } }
+function pickerPage(title, cards, back){
+  hushAll(); $ov.innerHTML = ""; document.body.classList.remove("kidmode"); playMusic("menu");
+  $app.innerHTML = `<div class="stack" style="display:flex;flex-direction:column;gap:14px">
+      <div class="row" style="justify-content:space-between;align-items:center"><button class="btn-ghost" id="gback" aria-label="Back" style="font-size:1.6rem;padding:10px 22px">⬅️</button><h2 style="margin:0;font-size:1.8rem">${title}</h2><div class="kcoin">🪙 <b>${WAL.coins}</b></div></div>
+      <div class="jbox">${cards}</div>
+      <div class="row diffrow" style="justify-content:center">${Object.entries(DIFFS).map(([k, d]) => `<button class="diffbtn" data-gd="${k}" aria-pressed="${(S.diff || "normal") === k}">${d.label}</button>`).join("")}</div></div>`;
+  window.scrollTo(0, 0); document.getElementById("gback").onclick = back;
+}
+function wireDiff(redraw){ document.querySelectorAll("[data-gd]").forEach(b => b.onclick = () => { S.diff = b.dataset.gd; saveDiff(); redraw(); }); }
+function renderGames(){
+  S = Object.assign(freshKid(), { mode:"kid", diff: S.diff }); CLIMB = 1; saveLocal(); setBossColour();
+  const open = openGames();
+  pickerPage(`🎮 ${open.size} / ${GAME_CARDS.length}`, GAME_CARDS.map(([id, ic, name, col], i) => { const on = open.has(id), lv = WAL.lvl[id] || {}, st = Object.values(lv).reduce((a, v) => a + v, 0);
+    return `<button class="gcard ${i < 2 ? "top" : ""} ${on ? "" : "locked"}" data-g="${id}" style="background:${on ? col : "#2a2f45"}" aria-label="${esc(name)}${on ? "" : " (locked: beat it in a heist first)"}"><span class="big">${ic}</span>${esc(name)}${!on ? `<span class="glock">🔒</span>` : LEVEL_GAMES.includes(id) ? `<span class="best">⭐ ${st} / ${LEVELS * 3}</span>` : `<span class="best">🏆 ${bestOf(id)}</span>`}${on && !WAL.seen.includes(id) ? `<span class="newbadge">NEW!</span>` : ""}</button>`; }).join(""), renderPick);
+  wireDiff(renderGames);
+  document.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { const id = b.dataset.g;
+    if(!open.has(id)){ sfx("wrong", .5); b.classList.remove("shake"); void b.offsetWidth; b.classList.add("shake"); return; }
+    if(!WAL.seen.includes(id)){ WAL.seen.push(id); saveWallet(); }
+    const v = gameVersions(id); if(v.length === 1) chooseGame(v[0], renderGames); else renderGameVillains(id); });
+}
+function renderGameVillains(id){
+  const card = GAME_CARDS.find(g => g[0] === id), list = gameVersions(id);
+  pickerPage(`${card[1]} ${esc(card[2])}`, list.map((o, i) => `<button class="gcard" data-i="${i}" style="background:${vByKey(o.key).hex}" aria-label="${esc(vByKey(o.key).name + ": " + o.step.title)}">${face(vByKey(o.key))}<span style="font-size:1.7rem;line-height:1.2">${o.icon || card[1]}</span></button>`).join(""), renderGames);
+  wireDiff(() => renderGameVillains(id));
+  document.querySelectorAll("[data-i]").forEach(b => b.onclick = () => chooseGame(list[+b.dataset.i], () => renderGameVillains(id)));
+}
+function chooseGame(o, back){ if(o.step.endless) startGame(o); else renderGameLevels(o, back); }
+/* the longer levels: beat one to open the next */
+function renderGameLevels(o, back){
+  S = Object.assign(freshKid(), { mode:"kid", diff: S.diff }); CLIMB = 1; saveLocal();
+  const got = WAL.lvl[o.step.game] || {}, v = vByKey(o.key);
+  pickerPage(`${o.step.icon} ${esc(o.step.title)}`, Array.from({ length: LEVELS }, (_, i) => { const n = i + 1, on = n === 1 || got[n - 1]; return `<button class="gcard ${on ? "" : "locked"}" data-l="${n}" style="background:${on ? v.hex : "#2a2f45"}" aria-label="Level ${n}"><span class="big">${n}</span><span>${on ? [1, 2, 3].map(k => `<span style="opacity:${k <= (got[n] || 0) ? 1 : .25}">⭐</span>`).join("") : "🔒"}</span></button>`; }).join(""), back);
+  wireDiff(() => renderGameLevels(o, back));
+  document.querySelectorAll("[data-l]").forEach(b => b.onclick = () => { if(b.classList.contains("locked")){ sfx("wrong", .5); b.classList.remove("shake"); void b.offsetWidth; b.classList.add("shake"); return; }
+    startGame({ key: o.key, step: Object.assign({}, o.step, { level: +b.dataset.l }) }); });
+}
+function startGame(o){
+  loadBundle(o.key);
+  S = Object.assign(freshKid(), { mode:"kid", diff: S.diff, bossKey: o.key, gameId: String(Date.now()), step: 0, arcade: { step: o.step, over: null } });
+  render();
+  if(silentStep(o.step)) sfx("roar", .35); else say(stepLine(o.step));
+}
+function renderGame(){
+  const A = S.arcade, st = A.step; STEPS = [st]; S.step = 0; S.sub = S.sub || {};
+  /* an endless run that was already lost stays lost, also after a reload */
+  if(!A.over && st.endless && ((S.sub.siege && S.sub.siege.failed) || (S.sub.run && S.sub.run.failed))) A.over = endlessResult();
+  if(A.over) return renderGameOver();
+  document.body.classList.add("kidmode");
+  $app.innerHTML = `<div class="kid">${kidBar(st.title, st.icon)}<main id="puzzle" class="kmain"></main></div>`;
+  wireCommon(); document.getElementById("grown").onclick = kidMenu;
+  PUZZLES[st.kind](document.getElementById("puzzle"), st);
+}
+/* what the level host needs to know about this run; kept in S.sub so a reload carries on */
+function runFor(){
+  if(!S.arcade) return null; const st = S.arcade.step; if(st.game === "siege") return null;
+  return S.sub.run = S.sub.run || (st.endless ? { game: st.game, endless:true, round:0, best0: bestOf(st.game) } : { game: st.game, level: st.level, stages: st.game === "platform" ? 1 : STAGES[st.level - 1], round:0 });
+}
+const climbFor = r => !r ? 1 : r.endless ? 1 + r.round * .13 : 1 + (r.level - 1) * .06 + r.round * .05;
+function endlessResult(){ const g = S.arcade.step.game, r = S.sub.run, sv = S.sub.siege || {}; const n = (r ? r.round : sv.save ? sv.save.wave : 0) + 1, before = (r ? r.best0 : sv.best0) || 0; return { wave: n, best: Math.max(n, bestOf(g)), isBest: n > before && before > 0 }; }
+function gameDone(res){
+  if(!S.arcade || S.arcade.over) return; const st = S.arcade.step;
+  if(st.endless){ const r = endlessResult(); setBest(st.game, r.wave); S.arcade.over = r; }
+  else { const stars = (res && res.stars) || 1, L = WAL.lvl[st.game] = WAL.lvl[st.game] || {}; if((L[st.level] || 0) < stars) L[st.level] = stars; saveWallet(); S.arcade.over = { stars }; }
+  S.arcade.over.coins = (res && res.earned) || 0; render(); sfx("victory", .7); burst(); say(pickVar("good"));
+}
+function renderGameOver(){
+  const o = S.arcade.over, b = boss(); document.body.classList.add("kidmode");
+  $app.innerHTML = `<div class="kid">${kidBar(S.arcade.step.title, S.arcade.step.icon)}<main class="kmain"><div class="gres">
+      ${o.wave ? `<div class="boss-face big" style="background:${b.hex}">${face(b)}</div><div class="gwave">🌊 ${o.wave}</div><div style="font-size:2rem;font-weight:900">${o.isBest ? "🎉 NEW BEST! 🎉" : ""} 🏆 ${o.best}</div>`
+        : `<div class="gstars">${[1, 2, 3].map(i => `<i class="${i <= o.stars ? "on" : ""}">⭐</i>`).join("")}</div><div class="boss-face big" style="background:${b.hex}">${face(b)}</div>`}
+      ${o.coins ? `<div style="font-size:1.8rem;font-weight:900">🪙 +${o.coins}</div>` : ""}
+      <div class="gbtns">${S.arcade.step.level && S.arcade.step.level < LEVELS ? `<button id="gnext" aria-label="Next level" style="background:#1fa862">▶️</button>` : ""}<button id="gagain" aria-label="Play again" style="background:#2a7ad0">🔁</button><button id="gmenu" aria-label="Pick another game" style="background:#7a2ae2">🎮</button></div></div></main></div>`;
+  wireCommon(); document.getElementById("grown").onclick = kidMenu;
+  document.getElementById("gagain").onclick = () => startGame({ key: S.bossKey, step: S.arcade.step });
+  const gn = document.getElementById("gnext"); if(gn) gn.onclick = () => startGame({ key: S.bossKey, step: Object.assign({}, S.arcade.step, { level: S.arcade.step.level + 1 }) });
+  document.getElementById("gmenu").onclick = renderGames; const kg = document.getElementById("kgames"); if(kg) kg.onclick = renderGames;
+}
+/* leaving halfway: check first, so one wrong tap doesn't end a long run */
+function leaveGame(){
+  $ov.innerHTML = `<div class="ov"><div class="ov-in"><div style="font-size:5rem;line-height:1">🚪❓</div><div class="gres"><div class="gbtns"><button id="lgo" aria-label="Keep playing" style="background:#1fa862">▶️</button><button id="lex" aria-label="Stop and pick another game" style="background:#a8322c">🎮</button></div></div></div></div>`;
+  document.getElementById("lgo").onclick = () => { $ov.innerHTML = ""; };
+  document.getElementById("lex").onclick = renderGames;
+}
 function renderPick(){
   playMusic("menu");
   $app.innerHTML = `
     <div class="stack" style="display:flex;flex-direction:column;gap:14px">
       <h2 style="text-align:center">Who is your boss?</h2>
       <div class="bosses">${VILLAINS.map(v=>`<button class="bosscard" data-k="${v.key}" style="background:${v.hex}" aria-pressed="${det.pick===v.key}">${face(v)}${esc(v.name)}</button>`).join("")}</div>
-      <div class="row" style="justify-content:center;gap:12px"><button class="shopbtn" id="pshop">🎩 Hat shop <span>🪙 ${WAL.coins}</span></button><button class="shopbtn" id="ptroph" style="background:linear-gradient(180deg,#ffd34d,#c8901a)">🏆</button><button class="shopbtn" id="pjuke" style="position:relative;background:linear-gradient(180deg,#b06aff,#7a2ae2);color:#fff">🎵 Music${WAL.fresh.length ? `<span class="newbadge">NEW!</span>` : ""}</button></div>
+      <div class="row" style="justify-content:center;gap:12px"><button class="shopbtn" id="pgames" style="position:relative;background:linear-gradient(180deg,#7dffb8,#1fa862)">🎮 Games${newGames() ? `<span class="newbadge">NEW!</span>` : ""}</button><button class="shopbtn" id="pshop">🎩 Hat shop <span>🪙 ${WAL.coins}</span></button><button class="shopbtn" id="ptroph" style="background:linear-gradient(180deg,#ffd34d,#c8901a)">🏆</button><button class="shopbtn" id="pjuke" style="position:relative;background:linear-gradient(180deg,#b06aff,#7a2ae2);color:#fff">🎵 Music${WAL.fresh.length ? `<span class="newbadge">NEW!</span>` : ""}</button></div>
       <div class="row" style="justify-content:flex-end"><button class="btn-ghost small" id="preset" aria-label="Reset progress" style="opacity:.55">⚙️</button></div>
       ${WAL.songs.length ? `<div class="musicpanel" aria-label="Music for the heist"><span class="mp-ic">🎶</span><div class="mp-recs">
         ${[{ k:"", lab:`<span class="mp-emo">🎮</span>`, col:"#2a3358" }].concat(VILLAINS.filter(v => WAL.songs.includes(v.key)).map(v => ({ k:v.key, lab:face(v), col:v.hex }))).map(o => `<button class="mrec" data-song="${o.k}" aria-pressed="${(det.song != null ? det.song : (WAL.lastSong || "")) === o.k}" aria-label="${o.k ? "Song" : "Normal music"}"><span class="mdisc"><span class="mlab" style="background:${o.col}">${o.lab}</span></span><span class="meq"><i></i><i></i><i></i><i></i></span></button>`).join("")}
@@ -964,6 +1084,7 @@ function renderPick(){
   document.getElementById("choose").onclick = () => startHeist(det.pick);
   document.getElementById("pshop").onclick = () => openShop(det.pick || "joker");
   document.getElementById("pjuke").onclick = renderJukebox;
+  document.getElementById("pgames").onclick = renderGames;
   document.getElementById("ptroph").onclick = renderTrophies;
   document.getElementById("preset").onclick = resetMenu;
   document.querySelectorAll("[data-song]").forEach(btn => btn.onclick = () => { det.song = btn.dataset.song; document.querySelectorAll("[data-song]").forEach(x => x.setAttribute("aria-pressed", x === btn));
@@ -1102,7 +1223,8 @@ function nextStep(){
   if(silentStep(STEPS[S.step])) sfx("roar", .35); else say(stepLine(STEPS[S.step]));
 }
 let finishing = null;   /* the stop that is being finished right now, so a double tap can't finish it twice */
-function stepDone(){
+function stepDone(res){
+  if(S.arcade) return gameDone(res);
   if(S.step < 0 || S.onMap || !STEPS[S.step]) return;
   const run = S, stop = S.gameId + ":" + S.step; if(finishing === stop) return; finishing = stop;
   chime();
@@ -1129,9 +1251,10 @@ function showClue(c){
 function kidMenu(){
   $ov.innerHTML = `<div class="ov"><div class="ov-in">
     <h2>Grown-up menu</h2>
-    ${S.step >= 0 && !S.onMap && !S.done && STEPS[S.step] && STEPS[S.step].kind !== "finale" ? `<button class="btn-gold" id="km-skip">Skip this puzzle</button>` : ""}
+    ${!S.arcade && S.step >= 0 && !S.onMap && !S.done && STEPS[S.step] && STEPS[S.step].kind !== "finale" ? `<button class="btn-gold" id="km-skip">Skip this puzzle</button>` : ""}
     <button class="btn-ghost" id="km-music">${musicOn ? "🔇 Music off" : "🎵 Music on"}</button>
     <div class="row" style="justify-content:center">${Object.entries(DIFFS).map(([k,d])=>`<button class="diffbtn" data-kd="${k}" aria-pressed="${(S.diff||"normal")===k}">${d.label}</button>`).join("")}</div>
+    ${S.arcade ? `<button class="btn" id="km-games">🎮 Back to the games</button>` : ""}
     <button class="btn" id="km-new">Start a new heist</button>
     <button class="btn-ghost" id="km-reset" style="color:#ff8a8a">🧹 Reset all progress</button>
     <button class="btn-ghost" id="km-x">Close</button>
@@ -1139,6 +1262,7 @@ function kidMenu(){
   const skip = document.getElementById("km-skip"); if(skip) skip.onclick = () => { $ov.innerHTML = ""; stepDone(); };
   document.getElementById("km-music").onclick = () => { toggleMusic(); $ov.innerHTML = ""; };
   $ov.querySelectorAll("[data-kd]").forEach(b => b.onclick = () => { S.diff = b.dataset.kd; saveDiff(); saveLocal(); $ov.innerHTML = ""; render(); });
+  const kmg = document.getElementById("km-games"); if(kmg) kmg.onclick = renderGames;
   document.getElementById("km-new").onclick = () => { $ov.innerHTML = ""; hushAll(); S = Object.assign(freshKid(), { mode:"kid", diff: S.diff }); lastSay = ""; render(); };
   document.getElementById("km-x").onclick = () => { $ov.innerHTML = ""; };
   document.getElementById("km-reset").onclick = resetMenu;
@@ -1154,7 +1278,7 @@ function resetMenu(){
   document.getElementById("rs-no").onclick = () => { $ov.innerHTML = ""; };
   document.getElementById("rs-yes").onclick = () => {
     try{ localStorage.removeItem("snowglobe-heist-v1-wallet"); localStorage.removeItem(KEY); }catch(e){}
-    Object.assign(WAL, { coins:0, owned:[], worn:{}, mask:{}, songs:[], stars:{}, fresh:[] }); saveWallet();
+    Object.assign(WAL, { coins:0, owned:[], worn:{}, mask:{}, songs:[], stars:{}, fresh:[], best:{}, lvl:{}, seen:[] }); saveWallet();
     hushAll(); stopMusic(); S = Object.assign(freshKid(), { diff: S.diff }); det.pick = null; lastSay = ""; saveLocal();
     $ov.innerHTML = ""; location.reload();
   };
@@ -1426,10 +1550,10 @@ const MASK_SVG = {
   luchador:(s, m) => `<path fill-rule="evenodd" d="M${-s-17} -4Q${-s-17} -24 0 -24Q${s+17} -24 ${s+17} -4L${s+14} ${m-2}Q${s} ${m+10} 0 ${m+10}Q${-s} ${m+10} ${-s-14} ${m-2}Z M${-s-7} 1Q${-s} -9 ${-s+7} 1Q${-s} 6 ${-s-7} 1Z M${s+7} 1Q${s} -9 ${s-7} 1Q${s} 6 ${s+7} 1Z M-6 ${m}a6 4 0 1 0 12 0a6 4 0 1 0 -12 0Z" fill="#d33a3a"/>${[-s, s].map(c => `<path d="M${c-9} 3Q${c} -13 ${c+9} 3" stroke="#f2c14e" stroke-width="2.4" fill="none"/><path d="M${c-6} -9l${c < 0 ? -5 : 5} -8l${c < 0 ? 1 : -1} 7" fill="#f2c14e"/>`).join("")}<path d="M0 -24V-12M-4 -18h8" stroke="#fff" stroke-width="2.4"/>`,
   skull:(s, m) => `<path d="M${-s-15} -6Q${-s-15} -22 0 -22Q${s+15} -22 ${s+15} -6L${s+12} ${m-4}Q${s} ${m+8} 0 ${m+8}Q${-s} ${m+8} ${-s-12} ${m-4}Z" fill="#f4f1ea" stroke="#c8c2b4" stroke-width="1.5"/>${[-s, s].map(c => `<ellipse cx="${c}" cy="0" rx="6.5" ry="6" fill="#1b1b1b"/><circle cx="${c+1.5}" cy="-1" r="1.4" fill="#ff3030"/>`).join("")}<path d="M-3 ${m*.55}L0 ${m*.4}L3 ${m*.55}Z" fill="#1b1b1b"/><rect x="-9" y="${m-2}" width="18" height="6" rx="1" fill="#fff" stroke="#1b1b1b" stroke-width="1.2"/><path d="M-4.5 ${m-2}v6M0 ${m-2}v6M4.5 ${m-2}v6" stroke="#1b1b1b" stroke-width="1.2"/>`
 };
-const WAL = { coins:0, owned:[], worn:{}, mask:{}, songs:[], stars:{}, fresh:[] };
+const WAL = { coins:0, owned:[], worn:{}, mask:{}, songs:[], stars:{}, fresh:[], best:{}, lvl:{}, seen:[] };
 (function(){ try{ const o = JSON.parse(localStorage.getItem("snowglobe-heist-v1-wallet") || "null"); if(o) Object.assign(WAL, o); }catch(e){}
   const OLD = { bow:25, grad:50, sun:60, helmet:70, pumpkin:90, cactus:110, cake:130, duck:160, chicken:200, cap:20, beanie:30, party:40, shades:50, chef:70, cowboy:90, heromask:100, propeller:140, masquerade:180 };
-  WAL.mask = WAL.mask || {}; WAL.songs = WAL.songs || []; WAL.stars = WAL.stars || {}; WAL.fresh = WAL.fresh || [];
+  WAL.mask = WAL.mask || {}; WAL.songs = WAL.songs || []; WAL.stars = WAL.stars || {}; WAL.fresh = WAL.fresh || []; WAL.best = WAL.best || {}; WAL.lvl = WAL.lvl || {}; WAL.seen = WAL.seen || [];
   WAL.owned = WAL.owned.filter(id => { if(OLD[id] && !HATS.some(h => h.id === id)){ WAL.coins += OLD[id]; return false; } return true; });
   Object.keys(WAL.worn).forEach(k => { if(!HAT_SVG[WAL.worn[k]]) delete WAL.worn[k]; });
   Object.keys(WAL.mask).forEach(k => { if(!MASK_SVG[WAL.mask[k]]) delete WAL.mask[k]; });
@@ -1458,7 +1582,8 @@ function itemPreview(h){
 }
 
 const DIFFS = { easy:{ f:.8, label:"🐣 Easy" }, normal:{ f:1.2, label:"😎 Normal" }, hard:{ f:1.55, label:"🔥 Hard" } };   /* "is it hard?" checks use DF() > 1.3 */
-const DF = () => (DIFFS[S.diff] || DIFFS.normal).f;
+let CLIMB = 1;   /* games from the picker get harder round after round; heists always use 1 */
+const DF = () => (DIFFS[S.diff] || DIFFS.normal).f * CLIMB;
 function saveDiff(){ try{ localStorage.setItem(KEY + "-diff", S.diff); }catch(e){} }
 function loadDiff(){ try{ return localStorage.getItem(KEY + "-diff") || "normal"; }catch(e){ return "normal"; } }
 const DN = (n) => Math.max(1, Math.round(n * DF()));
@@ -1587,17 +1712,25 @@ function levelHost(el, key, def, onWin){
   const kd = e => { if(e.key === "b" || e.key === "x" || e.key === "Shift"){ input.pressed.super = true; return; } const k = keymap[e.key]; if(!k) return; e.preventDefault(); if(!input.held[k]) input.pressed[k] = true; input.held[k] = true; if(e.key === " ") input.taps.push({ x:LW/2, y:LH/2 }); };
   const ku = e => { const k = keymap[e.key]; if(k) input.held[k] = false; };
   addEventListener("keydown", kd); addEventListener("keyup", ku);
-  const sk = def.sk || {};
+  /* a run from the game picker: endless rounds, or the stages of a longer level */
+  const RUN = def.run || null, ENDL = !!((RUN && RUN.endless) || (def.sk && def.sk.endless));
+  CLIMB = climbFor(RUN);
+  const sk = RUN && RUN.game === "platform" ? Object.assign({}, def.sk, { long: RUN.level }) : def.sk || {};
   let game = GAMES[K](key, sk);
+  const roundTime = () => RUN && RUN.endless && ROUND_TIME[RUN.game] ? Math.max(8, ROUND_TIME[RUN.game] * Math.pow(.93, RUN.round)) : 0;
+  let clock = roundTime(), safe = 0, runTxt = "", roundUp = 0; const runEl = document.getElementById("krun");
   /* lives: games that use api.die() show hearts; losing them all restarts the level from the beginning */
-  const LIVES0 = DF() < 1 ? 5 : DF() > 1.3 ? 3 : 4; let lives = LIVES0, over = 0, heartPop = 0;
+  const LIVES0 = (S.diff === "easy" ? 5 : S.diff === "hard" ? 3 : 4) + (RUN && RUN.level ? 2 : 0);   /* longer levels: two extra hearts */ let lives = sk.endless ? Math.max(1, LIVES0 - (sk.hurt || 0)) : RUN && RUN.lives ? RUN.lives : LIVES0, over = 0, heartPop = 0;
   window.__lvlState = () => ({ lives, over, game });
   let last = performance.now(), won = false, alive = true, flash = 0, winT = 0, t = 0, earned = 0, floats = [], ready = 1.7, combo = 0, lastCoin = -9;
   sfx("readygo", .7);
   const ding = () => { combo = t - lastCoin < .7 ? Math.min(combo + 1, 12) : 0; lastCoin = t; sfx("combo", .45, 1 + combo * .06); };
-  let ouches = 0, lost = sk.hurt || 0, stars = 0;
-  const api = { ouch(s){ ouches++; flash = .4; sfx(s || "hit", .7); },
-    die(s){ if(over > 0) return true; lives--; lost++; heartPop = .6; flash = .6; sfx(s || "hit", .8); if(lives <= 0){ over = 2.6; setTimeout(() => sfx("boom", .6), 200); return true; } return false; },
+  let ouches = (RUN && RUN.ouches) || 0, lost = sk.hurt || (RUN && RUN.lost) || 0, stars = 0;
+  /* endless: in games without hearts of their own, every bump, missed ball or empty clock costs one */
+  const loseHeart = () => { if(over > 0 || safe > 0 || won) return; safe = 1; lives--; lost++; heartPop = .6; flash = .6; if(lives <= 0){ over = 2.6; setTimeout(() => sfx("boom", .6), 200); } keepRun(); };
+  const keepRun = () => { if(!RUN) return; RUN.lives = lives; RUN.lost = lost; RUN.ouches = ouches; if(lives <= 0 && RUN.endless) RUN.failed = true; saveLocal(); };
+  const api = { ouch(s){ ouches++; flash = .4; sfx(s || "hit", .7); if(ENDL && !game.lives) loseHeart(); }, miss(){ if(ENDL && !game.lives) loseHeart(); },
+    die(s){ if(over > 0) return true; lives--; lost++; heartPop = .6; flash = .6; sfx(s || "hit", .8); keepRun(); if(lives <= 0){ over = 2.6; setTimeout(() => sfx("boom", .6), 200); return true; } return false; },
     lives: () => lives, sfx: (n, v, r) => n === "coin" ? ding() : sfx(n, v, r), say: (id) => { try{ if(bossKeyNow()) say(id); }catch(e){} }, music: (n) => playMusic(n),
     coin(n, x, y){ coinBank += (n || 1) * .5; const g = Math.floor(coinBank); if(g < 1) return; coinBank -= g; earned += g; addCoins(g); floats.push({ x: x == null ? LW/2 : x, y: y == null ? 80 : y, n: g, t: 1 }); } };
   let coinBank = 0;
@@ -1615,32 +1748,40 @@ function levelHost(el, key, def, onWin){
     if(alive) requestAnimationFrame(frame);
   }
   function step(now){
-    const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt;
+    const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now; t += dt;   /* the first frame can come in slightly "before" now */
     pollPad();
-    if(ready > 0){ if(!$ov.innerHTML) ready -= dt; input.pressed = {}; input.taps = []; input.released = null; }
-    else if(over > 0){ over -= dt; if(over <= 0){ game = GAMES[K](key, sk); lives = LIVES0; ouches = 0; lost = sk.hurt || 0; ready = 1.7; sfx("readygo", .7); if(K === "final") playMusic("kombat1"); } }
-    else if(!won && !$ov.innerHTML) game.update(dt, input, api, t);
+    if(ready > 0){ if(!$ov.innerHTML) ready -= dt; roundUp = Math.max(0, roundUp - dt); input.pressed = {}; input.taps = []; input.released = null; }
+    else if(over > 0){ over -= dt; if(over <= 0 && ENDL){ stop(); onWin({ stars: 0, earned }); return; } if(over <= 0){ if(RUN){ RUN.round = 0; CLIMB = climbFor(RUN); } game = GAMES[K](key, sk); lives = LIVES0; ouches = 0; lost = sk.hurt || 0; keepRun(); ready = 1.7; sfx("readygo", .7); if(K === "final") playMusic("kombat1"); } }
+    else if(!won && !$ov.innerHTML){ safe = Math.max(0, safe - dt);
+      if(clock > 0){ const c0 = Math.ceil(clock); clock -= dt; if(clock <= 5 && Math.ceil(clock) < c0) sfx("blip", .5); if(clock <= 0){ sfx("alarm", .6); safe = 0; loseHeart(); clock = Math.max(6, roundTime() * .4); } }
+      if(over <= 0) game.update(dt, input, api, t); }
+    if(runEl && (RUN || sk.endless)){ const w = game.wave ? game.wave() : RUN ? RUN.round + 1 : 1, tx = ENDL ? `🌊 ${w} &nbsp; 🏆 ${Math.max(w, bestOf(RUN ? RUN.game : "siege"))}${clock > 0 ? ` &nbsp; <span style="color:${clock < 10 ? "#ff6a6a" : "inherit"}">⏱️ ${Math.ceil(clock)}</span>` : ""}` : `⭐ ${RUN.level}${RUN.stages > 1 ? ` &nbsp; ${"🟢".repeat(RUN.round)}🟡${"⚪".repeat(RUN.stages - RUN.round - 1)}` : ""}`; if(tx !== runTxt){ runTxt = tx; runEl.innerHTML = tx; } }
     input.pressed = {}; input.taps = []; input.released = null; input.ddx = input.ddy = 0;
-    HUD_Y = game.lives ? 30 : 0;
+    const hearts = game.lives || (RUN && RUN.endless); HUD_Y = hearts ? 30 : 0;
     game.draw(ctx, t);
-    if(game.lives){ heartPop = Math.max(0, heartPop - dt); ctx.textAlign = "left"; ctx.font = '24px sans-serif';
+    if(hearts){ heartPop = Math.max(0, heartPop - dt); ctx.textAlign = "left"; ctx.font = '24px sans-serif';
       for(let i = 0; i < LIVES0; i++){ ctx.globalAlpha = i < lives ? 1 : .25; const pop = i === lives && heartPop > 0 ? 1 + heartPop : 1; ctx.save(); ctx.translate(16 + i*28 + 11, 30); ctx.scale(pop, pop); ctx.fillText(i < lives ? "❤️" : "🖤", -11, 8); ctx.restore(); } ctx.globalAlpha = 1; }
     if(bb && game.superPct){ const sp = Math.max(0, Math.min(1, game.superPct())); bb.style.setProperty("--p", sp); bb.classList.toggle("ready", sp >= 1); }
-    if(over > 0){ ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0,0,LW,LH); ctx.fillStyle = "#ff6a6a"; ctx.font = '64px "Luckiest Guy", sans-serif'; ctx.textAlign = "center"; ctx.fillText("OH NO!", LW/2, LH/2 - 20); ctx.fillStyle = "#fff"; ctx.font = '40px "Luckiest Guy", sans-serif'; ctx.fillText("TRY AGAIN! 🔁", LW/2, LH/2 + 40); }
-    if(ready > 0){ ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(0,0,LW,LH); const go = ready < .5; ctx.fillStyle = go ? "#5fd3a5" : "#f2c14e"; ctx.font = `${go ? 96 : 72}px "Luckiest Guy", sans-serif`; ctx.textAlign = "center"; ctx.fillText(go ? "GO!" : (ready > 1.1 ? "READY?" : "SET…"), LW/2, LH/2 + 24); }
-    floats.forEach(f => { f.t -= dt; f.y -= 40*dt; ctx.globalAlpha = Math.max(0, f.t); ctx.fillStyle = "#ffd34d"; ctx.font = 'bold 26px Nunito, sans-serif'; ctx.textAlign = "center"; ctx.fillText("+" + f.n + " 🪙", f.x, f.y); ctx.globalAlpha = 1; }); floats = floats.filter(f => f.t > 0);
+    if(over > 0){ ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0,0,LW,LH); ctx.fillStyle = "#ff6a6a"; ctx.font = '64px "Luckiest Guy", sans-serif'; ctx.textAlign = "center"; ctx.fillText("OH NO!", LW/2, LH/2 - 20); ctx.fillStyle = "#fff"; ctx.font = '40px "Luckiest Guy", sans-serif'; ctx.fillText(ENDL ? "WHAT A RUN! 🏆" : "TRY AGAIN! 🔁", LW/2, LH/2 + 40); }
+    if(ready > 0){ ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(0,0,LW,LH); const go = ready < .5; ctx.fillStyle = go ? "#5fd3a5" : "#f2c14e"; ctx.font = `${go ? 96 : 72}px "Luckiest Guy", sans-serif`; ctx.textAlign = "center"; ctx.fillText(go ? "GO!" : RUN && roundUp > 0 ? (ENDL ? "ROUND " + (RUN.round + 1) : "PART " + (RUN.round + 1)) + "!" : (ready > 1.1 ? "READY?" : "SET…"), LW/2, LH/2 + 24); }
+    floats.forEach(f => { f.t -= dt; f.y -= 40*dt; ctx.globalAlpha = Math.max(0, f.t); ctx.fillStyle = "#ffd34d"; ctx.font = 'bold 26px Nunito, sans-serif'; ctx.textAlign = "center"; ctx.fillText(f.heart ? "+1 ❤️" : "+" + f.n + " 🪙", f.x, f.y); ctx.globalAlpha = 1; }); floats = floats.filter(f => f.t > 0);
     ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(LW/2 - 70, 8, 140, 34, 17) : ctx.rect(LW/2 - 70, 8, 140, 34); ctx.fill(); ctx.fillStyle = "#ffd34d"; ctx.font = 'bold 22px Nunito, sans-serif'; ctx.textAlign = "center"; ctx.fillText("🪙 " + WAL.coins, LW/2, 33);
     if(flash > 0){ flash -= dt; ctx.fillStyle = `rgba(255,80,80,${Math.max(0,flash)*.6})`; ctx.fillRect(0,0,LW,LH); }
     const pr = Math.max(0, Math.min(1, game.progress())); fill.style.width = (pr*100) + "%";
-    if(!won && pr >= 1){ won = true; winT = 0; sfx("win");
+    if(!won && pr >= 1 && RUN && over <= 0 && (RUN.endless || RUN.round + 1 < RUN.stages)){
+      /* next round: a bit harder, one heart back, keep going */
+      RUN.round++; CLIMB = climbFor(RUN); if(RUN.endless){ setBest(RUN.game, RUN.round); if(lives < LIVES0){ lives++; floats.push({ x: 60, y: 90, n: "", t: 1.4, heart: true }); } } keepRun();
+      sfx("win", .8); burst(); game = GAMES[K](key, sk); clock = roundTime(); ready = 1.9; roundUp = 1.4; Object.assign(input, { held:{}, pressed:{}, taps:[], released:null }); if(K === "final") playMusic("kombat1");
+    }
+    else if(!won && pr >= 1 && over <= 0){ won = true; winT = 0; sfx("win");
       /* 1-3 stars: games with hearts count hearts lost (0 = 3 stars); others count how often he got hurt */
-      stars = game.lives ? (lost === 0 ? 3 : lost === 1 ? 2 : 1) : (ouches <= 2 ? 3 : ouches <= 5 ? 2 : 1);
-      const sid = key + "|" + (def.title || K); if((WAL.stars[sid] || 0) < stars){ WAL.stars[sid] = stars; saveWallet(); }
+      stars = RUN && !game.lives ? (ouches <= 2 * RUN.stages ? 3 : ouches <= 5 * RUN.stages ? 2 : 1) : game.lives ? (lost === 0 ? 3 : lost === 1 ? 2 : 1) : (ouches <= 2 ? 3 : ouches <= 5 ? 2 : 1);
+      const sid = key + "|" + (def.title || K); if(!def.arcade && (WAL.stars[sid] || 0) < stars){ WAL.stars[sid] = stars; saveWallet(); }
       for(let i = 0; i < stars; i++) setTimeout(() => sfx("combo", .6, 1 + i * .25), 400 + i * 350); }
     if(won){ winT += dt; ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(0,0,LW,LH); ctx.fillStyle = "#f2c14e"; ctx.font = '64px "Luckiest Guy", sans-serif'; ctx.textAlign = "center"; ctx.fillText("YOU WIN!", LW/2, LH/2 - 40);
       for(let i = 0; i < 3; i++){ const at = .4 + i * .35, k = Math.max(0, Math.min(1, (winT - at) * 4)), got = i < stars; const x = LW/2 + (i - 1) * 90, y = LH/2 + 50 - (i === 1 ? 14 : 0);
         ctx.save(); ctx.translate(x, y); const sc = got ? (k < 1 ? k * 1.4 : 1 + Math.sin(winT * 6 + i) * .05) : 1; ctx.scale(sc || .01, sc || .01); ctx.globalAlpha = got ? 1 : .25; emoji(ctx, "⭐", 0, 0, 74); ctx.restore(); ctx.globalAlpha = 1; }
-      if(winT > 2.9){ stop(); onWin(); return; } }
+      if(winT > 2.9){ stop(); onWin({ stars, earned }); return; } }
   }
   requestAnimationFrame(frame);
 }
@@ -1699,6 +1840,8 @@ const GAMES = {
     pick(["stepping","bridge","spikes","flyers","pillars"], per).forEach(k => S[k]());
     flagHere();
     pick(["crumble","cannon","lift","treasure","spikes","stepping"], per).forEach(k => S[k]());
+    /* longer levels from the game picker: extra stretches, each with its own flag */
+    for(let i = 0; i < (sk.long || 0); i++){ flagHere(); pick(Object.keys(S), per).forEach(k => S[k]()); }
     seg(560);
     const goal = x - 160;
     const P = { x:80, y:380, vy:0, on:null, cp:80, cpy:380, jumps:0, star:0, boots:0, inv:0, jet:0, shield:0, combo:0, jetting:false }; let cam = 0, done = false; window.__platP = P; window.__segs = segs;
@@ -2328,31 +2471,43 @@ const GAMES = {
       [["soldier",10,.55],["balloon",6,.8],["bear",4,1.4]],
       [["mouse",9,.5],["bear",5,1.4],["balloon",6,.8],["soldier",8,.6],["robot",1,1]],
     ].map(w => w.map(([k, n, gap]) => [k, FOES[k].boss ? 1 : Math.max(1, Math.round(n * (EASY ? .8 : HARD ? 1.35 : 1))), gap]));
+    /* endless: waves are made up as he goes. A big boss every 4th wave, two of them from wave 12, three from wave 20.
+       After wave 8 the toys get 18% tougher every wave while the towers stop at level 3, so every run ends some day. */
+    const ENDLESS = !!sk.endless, NW = ENDLESS ? Infinity : WAVES.length, made = {};
+    const makeWave = w => { const c = 1 + w * .12, m = EASY ? .8 : HARD ? 1.35 : 1, sq = 1 + w * .04, n = (x, max) => Math.min(max, Math.max(1, Math.round(x * c * m))), air = w > 1 && !EASY, G = [];
+      const add = (k, x, gap, max) => G.push([k, n(x, max || 22), gap / sq]);
+      if(w % 4 === 0){ add("soldier", 6, 1.2); if(w) add("mouse", 4, .7); if(w > 4) add("bear", 2, 1.5, 14); }
+      else if(w % 4 === 1){ add("soldier", 5, 1.1); add("mouse", 4, .8); if(air) add("balloon", 3, 1); }
+      else if(w % 4 === 2){ add("soldier", 5, 1); add("bear", 2, 1.8, 14); if(air) add("balloon", 3, 1.2); }
+      else { add("mouse", 5, .6); add("bear", 1.5, 1.6, 12); const B = ["jack", "king", "robot"], r = Math.floor(w / 4), many = w >= 19 ? 3 : w >= 11 ? 2 : 1; for(let i = 0; i < many; i++) G.push([B[(r + i) % 3], 1, 6]); }
+      return G; };
+    const waveAt = w => ENDLESS ? made[w] = made[w] || makeWave(w) : WAVES[w], count = w => waveAt(w).reduce((a, g) => a + g[1], 0);
+    const TOUGH = w => ENDLESS && w > 7 ? (.62 + 7 * (HARD ? .33 : .24)) * Math.pow(1.18, w - 7) : .62 + w * (HARD ? .33 : .24);
     const HPK = EASY ? .75 : HARD ? 1.4 : 1, SPK = EASY ? .85 : HARD ? 1.08 : 1;
     let flakes = EASY ? 190 : HARD ? 240 : 220, wave = 0, going = false, queue = [], qT = 0, foes = [], shots = [], parts = [], pops = [], conf = [], sel = null, boss = null;
     let banner = "BUILD A TOWER! ❄️", bannerT = 2.6, shake = 0, noCash = 0, winT = 0, built = 0, beaten = 0, frameT = 0;
     /* out of hearts? try the same wave again with the same towers, plus a few extra snowflakes to fix the plan */
     const save = () => { sk.save = { wave, flakes, beaten, tries: 0, tw: SPOTS.map(s => s.tw && [s.tw.def.id, s.tw.lv, s.tw.paid]) }; saveLocal(); };
-    if(sk.save){ const v = sk.save, again = sk.failed; if(again) v.tries++; sk.failed = false; wave = v.wave; flakes = v.flakes + 50 * v.tries; beaten = WAVES.slice(0, wave).flat().reduce((a, g) => a + g[1], 0);
+    if(sk.save){ const v = sk.save, again = sk.failed; if(again) v.tries++; sk.failed = false; wave = v.wave; flakes = v.flakes + 50 * v.tries; beaten = ENDLESS ? 0 : WAVES.slice(0, wave).flat().reduce((a, g) => a + g[1], 0);
       v.tw.forEach((a, i) => { if(a){ SPOTS[i].tw = { def: TOWERS.find(d => d.id === a[0]), lv: a[1], cool: .3, paid: a[2], pop: 0, kick: 0, ang: 0 }; built++; } }); banner = again ? "MAKE IT STRONGER! 💪" : "WELCOME BACK! 👋"; saveLocal(); const m = musicForStep(); if(m) playMusic(m); }
-    const TOTAL = WAVES.flat().reduce((a, g) => a + g[1], 0);
+    const TOTAL = ENDLESS ? 0 : WAVES.flat().reduce((a, g) => a + g[1], 0);
     const say = (s, k) => { banner = s; bannerT = k || 1.8; };
     const pop = (txt, x, y, col, size) => { if(pops.length < 30) pops.push({ txt, x, y, col: col || "#ffd34d", size: size || 22, t: .9 }); };
     const burst = (x, y, col, n, sp) => { if(parts.length > 220) return; for(let i = 0; i < n; i++){ const a = Math.random()*7, v = (sp || 150) * (.3 + Math.random()*.8); parts.push({ x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v - 50, t: .5, col, s: 3 + Math.random()*4 }); } };
-    const startWave = api => { const tries = sk.save && sk.save.wave === wave ? sk.save.tries : 0; save(); sk.save.tries = tries; sk.save.flakes -= 50 * tries; saveLocal(); going = true; sel = null; queue = []; let first = true; WAVES[wave].forEach(([k, n, gap]) => { for(let i = 0; i < n; i++){ queue.push({ k, wait: first ? .3 : i === 0 ? 2 : gap }); first = false; } }); qT = queue[0].wait; say(wave === WAVES.length - 1 ? "LAST WAVE!" : `WAVE ${wave + 1}!`); api.sfx("alarm", .4); };
+    const startWave = api => { const tries = sk.save && sk.save.wave === wave ? sk.save.tries : 0; save(); sk.save.tries = tries; sk.save.flakes -= 50 * tries; saveLocal(); going = true; sel = null; queue = []; let first = true; if(ENDLESS) beaten = 0; waveAt(wave).forEach(([k, n, gap]) => { for(let i = 0; i < n; i++){ queue.push({ k, wait: first ? .3 : i === 0 ? 2 : gap }); first = false; } }); qT = queue[0].wait; say(wave === NW - 1 ? "LAST WAVE!" : `WAVE ${wave + 1}!`); api.sfx("alarm", .4); };
     const hurtFoe = (f, d, api) => { if(f.dead) return; f.hp -= d; f.hurt = .12; if(f.hp > 0) return;
       f.dead = true; f.dieT = FOES[f.k].boss ? 1.1 : .5; if(!f.extra) beaten++; const pay = FOES[f.k].pay; flakes += pay; pop(`+${pay} ❄️`, f.x, f.y - 24); burst(f.x, f.y - 8, f.air ? "#ff5a6a" : "#ffd34d", FOES[f.k].boss ? 70 : 9, FOES[f.k].boss ? 320 : 0); api.sfx("popup", .35);
       if(f.k !== "soldier" || Math.random() < .5) api.coin(FOES[f.k].boss ? 10 : 1, f.x, f.y - 30);
-      if(FOES[f.k].boss){ boss = null; shake = .9; say("BOSS DOWN! 🏆", 2.2); api.sfx("boom", 1); api.sfx("victory", .6); const m = musicForStep(); if(m) api.music(m);
+      if(FOES[f.k].boss){ boss = foes.find(o => !o.dead && FOES[o.k].boss) || null; shake = .9; say("BOSS DOWN! 🏆", 2.2); api.sfx("boom", 1); api.sfx("victory", .6); const m = musicForStep(); if(m && !boss) api.music(m);
         for(let i = 0; i < 40; i++) conf.push({ x: Math.random() * LW, y: -10 - Math.random() * 120, v: 160 + Math.random() * 140, r: 0, t: 3, c: `hsl(${Math.random()*360},90%,60%)` });
         if(f.k === "king") for(let i = 0; i < 4; i++) spawn("bear", api, Math.max(0, f.s - 45 + i * 30), .55); } };
     /* extra toys that a boss brings along; they don't count for the progress bar */
-    const spawn = (k, api, s, hpk) => { const hp = FOES[k].hp * HPK * (.62 + wave * (HARD ? .33 : .24)) * hpk, p = at(s); foes.push({ k, s, hp, max: hp, slow: 1, hurt: 0, ph: 0, ph0: Math.random() * 6, dir: 1, x: p.x, y: p.y, extra: true }); burst(p.x, p.y, "#fff", 8); api.sfx("popup", .4); };
+    const spawn = (k, api, s, hpk) => { const hp = FOES[k].hp * HPK * TOUGH(wave) * hpk, p = at(s); foes.push({ k, s, hp, max: hp, slow: 1, hurt: 0, ph: 0, ph0: Math.random() * 6, dir: 1, x: p.x, y: p.y, extra: true }); burst(p.x, p.y, "#fff", 8); api.sfx("popup", .4); };
     const build = (spot, def, api) => { if(flakes < def.cost){ noCash = .6; api.sfx("wrong", .4); return false; } flakes -= def.cost; spot.tw = { def, lv: 1, cool: .3, paid: def.cost, pop: .35, kick: 0, ang: 0 }; built++; sel = null; api.sfx("popup", .6); burst(spot.x, spot.y + 10, "#fff", 12); return true; };
     const upgrade = (spot, api) => { const tw = spot.tw, c = upCost(tw); if(tw.lv >= 3) return false; if(flakes < c){ noCash = .6; api.sfx("wrong", .4); return false; } flakes -= c; tw.paid += c; tw.lv++; tw.pop = .35; api.sfx("powerup", .5); burst(spot.x, spot.y, "#ffd34d", 16); if(tw.lv === 3){ pop("MAX!", spot.x, spot.y - 34, "#ffd34d", 28); sel = null; } return true; };
     const GO = { x: 690, w: 100 }, UP = { x: 330, w: 220 }, SELL = { x: 566, w: 108 };
     const inBox = (p, b) => p.y > BAR && p.x > b.x && p.x < b.x + b.w;
-    window.__siege = { get s(){ return { flakes, wave, going, foes, sel, beaten, TOTAL, boss }; }, SPOTS, CARDS, WAVES, LEN, build, upgrade, upCost, startWave, cardX, GO, UP, SELL, BAR, give: n => flakes += n };
+    window.__siege = { get s(){ return { flakes, wave, going, foes, sel, beaten, TOTAL, boss }; }, SPOTS, CARDS, WAVES, waveAt, LEN, build, upgrade, upCost, startWave, cardX, GO, UP, SELL, BAR, give: n => flakes += n };
     /* the snowy field never changes, so it's painted once */
     const field = document.createElement("canvas"); field.width = LW; field.height = LH;
     { const c = field.getContext("2d"), g = c.createLinearGradient(0, 0, 0, BAR); g.addColorStop(0, "#c9def2"); g.addColorStop(1, "#eef6fd"); c.fillStyle = g; c.fillRect(0, 0, LW, LH);
@@ -2396,8 +2551,8 @@ const GAMES = {
       ctx.restore(); ctx.globalAlpha = 1;
       if(f.hp < f.max && !f.dead && !F.boss){ const y = f.y - up - F.size * .5 - 9; ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(f.x - 16, y, 32, 5); ctx.fillStyle = "#ff5a3a"; ctx.fillRect(f.x - 15, y + 1, 30 * Math.max(0, f.hp) / f.max, 3); } };
     return {
-      lives: true,
-      progress: () => winT > 2.2 ? 1 : Math.min(.99, beaten / TOTAL),
+      lives: true, wave: () => wave + 1,
+      progress: () => winT > 2.2 ? 1 : Math.min(.99, ENDLESS ? (going ? beaten / count(wave) : 0) : beaten / TOTAL),
       update(dt, inp, api){
         frameT += dt; bannerT = Math.max(0, bannerT - dt); shake = Math.max(0, shake - dt); noCash = Math.max(0, noCash - dt);
         parts.forEach(p => { p.t -= dt; p.vy += 380 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }); parts = parts.filter(p => p.t > 0);
@@ -2417,7 +2572,7 @@ const GAMES = {
         });
         if(!going){ if(!built && flakes < TOWERS[0].cost) flakes = TOWERS[0].cost; return; }
         /* toys arrive one by one */
-        if(queue.length){ qT -= dt; if(qT <= 0){ const { k } = queue.shift(), F = FOES[k], hp = F.hp * HPK * (.62 + wave * (HARD ? .33 : .24)); const f = { k, s: 0, hp, max: hp, air: F.air, slow: 1, hurt: 0, ph: 0, ph0: Math.random() * 6, dir: 1, x: -40, y: 98 }; foes.push(f); if(queue.length) qT = queue[0].wait;
+        if(queue.length){ qT -= dt; if(qT <= 0){ const { k } = queue.shift(), F = FOES[k], hp = F.hp * HPK * TOUGH(wave); const f = { k, s: 0, hp, max: hp, air: F.air, slow: 1, hurt: 0, ph: 0, ph0: Math.random() * 6, dir: 1, x: -40, y: 98 }; foes.push(f); if(queue.length) qT = queue[0].wait;
             if(F.boss){ boss = f; f.act = 3.5; say(F.name + "!", 2.6); api.sfx("roar", 1); api.sfx("alarm", .5); api.music("boss2"); shake = .9; } } }
         foes.forEach(f => { if(!f.dead) f.slow = 1; });
         SPOTS.forEach(s => { if(s.tw && s.tw.def.slow && !(s.tw.ice > 0)){ const R = s.tw.def.range[s.tw.lv-1], k = s.tw.def.slow[s.tw.lv-1]; foes.forEach(f => { if(!f.dead && Math.hypot(f.x - s.x, f.y - s.y) < R) f.slow = Math.min(f.slow, k); }); } });
@@ -2444,7 +2599,8 @@ const GAMES = {
           else { hurtFoe(b.tg, b.dmg, api); burst(b.tx, b.ty, "#fff", 4, 90); } });
         shots = shots.filter(b => b.t < b.dur);
         if(!queue.length && !foes.some(f => !f.dead)){ going = false; shots = []; wave++;
-          if(wave >= WAVES.length){ winT = .001; sel = null; say("THE LOOT IS SAFE! 🏆", 2.1); api.sfx("victory", .9); }
+          if(ENDLESS) setBest("siege", wave);
+          if(wave >= NW){ winT = .001; sel = null; say("THE LOOT IS SAFE! 🏆", 2.1); api.sfx("victory", .9); }
           else { const b = 35 + wave * 10; flakes += b; say("WAVE CLEAR!"); save(); pop(`+${b} ❄️`, 67, BAR - 8, "#bfe9ff", 28); api.sfx("correct", .6); } }
       },
       draw(ctx, t){
@@ -2474,11 +2630,12 @@ const GAMES = {
         else if(sel){ const tw = sel.tw, max = tw.lv >= 3, c = upCost(tw), ok = !max && flakes >= c; box(136, 180, "rgba(255,255,255,.1)"); drawTower(ctx, tw.def, tw.lv, 172, BAR + 42, 1, null, t); for(let i = 0; i < 3; i++){ ctx.globalAlpha = i < tw.lv ? 1 : .25; emoji(ctx, "⭐", 218 + i * 32, BAR + 39, 26); } ctx.globalAlpha = 1;
           box(UP.x, UP.w, ok ? "#2a9a5a" : "#222c45", ok ? "#8af0b8" : null); if(max) word("MAX!", UP.x + UP.w/2, BAR + 39, 28, "#ffd34d"); else { ctx.globalAlpha = ok ? 1 : .5; emoji(ctx, "⬆️", UP.x + 50, BAR + 38, 36); word(`❄️${c}`, UP.x + 138, BAR + 39, 28, "#fff"); ctx.globalAlpha = 1; }
           box(SELL.x, SELL.w, "#7a3a4a"); emoji(ctx, "♻️", SELL.x + 26, BAR + 38, 26); word(`+${sellFor(tw)}`, SELL.x + 74, BAR + 39, 22, "#fff"); }
-        else if(!going && wave < WAVES.length){ /* who comes next */ const w = WAVES[wave]; box(136, 540, "rgba(255,255,255,.07)"); const step = Math.min(120, 500 / w.length), x0 = 406 - (w.length - 1) * step / 2; w.forEach(([k, n], i) => { const x = x0 + i * step; if(FOES[k].boss){ ctx.save(); ctx.translate(x, BAR + 52); const z = 50 / FOES[k].size; ctx.scale(z, z); drawFoe(ctx, { k, x:0, y:k === "king" ? 26 : 12, hp:1, max:1, slow:1, hurt:0, ph:0, ph0:0, dir:1 }, t); ctx.restore(); } else { emoji(ctx, FOES[k].e, x - 20, BAR + 38, 32); word("×" + n, x + 22, BAR + 39, 22, "#fff"); } }); }
-        if(!going && wave < WAVES.length){ const k = built ? .5 + .5 * Math.sin(t * 5) : 0; box(GO.x, GO.w, built ? `rgb(${40 + k * 30},${170 + k * 40},90)` : "#3a4460", built ? "#fff" : null); ctx.textBaseline = "middle"; ctx.textAlign = "center"; ctx.font = '36px "Luckiest Guy", sans-serif'; ctx.fillStyle = built ? "#fff" : "#8a94b0"; ctx.fillText("GO!", GO.x + GO.w/2, BAR + 42); }
+        else if(!going && wave < NW){ /* who comes next */ const w = waveAt(wave); box(136, 540, "rgba(255,255,255,.07)"); const step = Math.min(120, 500 / w.length), x0 = 406 - (w.length - 1) * step / 2; w.forEach(([k, n], i) => { const x = x0 + i * step; if(FOES[k].boss){ ctx.save(); ctx.translate(x, BAR + 52); const z = 50 / FOES[k].size; ctx.scale(z, z); drawFoe(ctx, { k, x:0, y:k === "king" ? 26 : 12, hp:1, max:1, slow:1, hurt:0, ph:0, ph0:0, dir:1 }, t); ctx.restore(); } else { emoji(ctx, FOES[k].e, x - 20, BAR + 38, 32); word("×" + n, x + 22, BAR + 39, 22, "#fff"); } }); }
+        if(!going && wave < NW){ const k = built ? .5 + .5 * Math.sin(t * 5) : 0; box(GO.x, GO.w, built ? `rgb(${40 + k * 30},${170 + k * 40},90)` : "#3a4460", built ? "#fff" : null); ctx.textBaseline = "middle"; ctx.textAlign = "center"; ctx.font = '36px "Luckiest Guy", sans-serif'; ctx.fillStyle = built ? "#fff" : "#8a94b0"; ctx.fillText("GO!", GO.x + GO.w/2, BAR + 42); }
         else if(going){ box(GO.x, GO.w, "rgba(255,255,255,.1)"); emoji(ctx, "🧸", GO.x + 30, BAR + 38, 26); word(queue.length + foes.filter(f => !f.dead).length, GO.x + 68, BAR + 39, 28, "#fff"); }
         /* one flag per wave */
-        for(let i = 0; i < WAVES.length; i++){ const x = LW - 30 - (WAVES.length - 1 - i) * 34; ctx.fillStyle = i < wave ? "#5fd33a" : i === wave ? "#ffd34d" : "rgba(255,255,255,.25)"; ctx.beginPath(); ctx.arc(x, 25, i === wave ? 14 : 11, 0, 7); ctx.fill(); word(i < wave ? "✓" : i + 1, x, 26, 15, i > wave ? "#fff" : "#14203c"); }
+        if(ENDLESS){ emoji(ctx, "🌊", LW - 208, 25, 22); word(wave + 1, LW - 172, 26, 24, "#fff"); emoji(ctx, "🏆", LW - 92, 25, 20); word(bestWave(), LW - 54, 26, 22, "#ffd34d"); }
+        else for(let i = 0; i < WAVES.length; i++){ const x = LW - 30 - (WAVES.length - 1 - i) * 34; ctx.fillStyle = i < wave ? "#5fd33a" : i === wave ? "#ffd34d" : "rgba(255,255,255,.25)"; ctx.beginPath(); ctx.arc(x, 25, i === wave ? 14 : 11, 0, 7); ctx.fill(); word(i < wave ? "✓" : i + 1, x, 26, 15, i > wave ? "#fff" : "#14203c"); }
         if(boss && !boss.dead){ ctx.fillStyle = "rgba(10,16,34,.85)"; rr(ctx, 210, 347, 380, 24, 12); ctx.fill(); ctx.fillStyle = boss.angry ? "#ff7a1a" : "#e8303f"; rr(ctx, 214, 351, Math.max(8, 372 * Math.max(0, boss.hp) / boss.max), 16, 8); ctx.fill(); word(FOES[boss.k].name, LW/2, 360, 15, "#fff"); emoji(ctx, "💀", 208, 359, 28); }
         /* show him what to do first */
         const nudge = Math.sin(t * 6) * 5; if(!built && !sel) emoji(ctx, "👇", SPOTS[2].x, SPOTS[2].y - 34 + nudge, 34); else if(!built && sel) emoji(ctx, "👇", cardX(0), BAR - 16 + nudge, 34); else if(!going && wave === 0 && !sel) emoji(ctx, "👇", GO.x + GO.w/2, BAR - 18 + nudge, 34);
@@ -3296,7 +3453,7 @@ const GAMES = {
             shake = .35; burst(LW - 10, Math.max(20, Math.min(LH - 20, B.y)), "#ffd34d", 30, 300); burst(LW - 10, Math.max(20, Math.min(LH - 20, B.y)), "#ff4fd8", 18, 240);
             banner = { txt: B.fire ? "🔥 GOAL! 🔥" : "GOAL! ⭐", t:1.3, col:"#ffd34d" };
             if(mine >= GOAL) return;
-          } else if(B.x < -20){ theirs++; missRow++; balls.splice(i, 1); api.sfx("wrong", .4); }
+          } else if(B.x < -20){ theirs++; missRow++; balls.splice(i, 1); api.sfx("wrong", .4); if(api.miss) api.miss(); }
         }
         if(!balls.length) serve(-1);
       },
@@ -4290,7 +4447,7 @@ const PUZZLES = {
     el.querySelector("#sgo").onclick = (e) => { e.currentTarget.remove(); hushAll(); newRound(); };
     again.onclick = () => { if(!busy) play(); };
   },
-  find(el){ levelHost(el, S.bossKey, { kind:"match", sk:{} }, () => stepDone()); },
+  find(el){ levelHost(el, S.bossKey, { kind:"match", sk:{}, arcade: !!S.arcade, run: runFor() }, r => stepDone(r)); },
   pattern(el){
     let r = 0;
     const draw = () => {
@@ -4309,9 +4466,9 @@ const PUZZLES = {
     };
     draw();
   },
-  action(el, st){ levelHost(el, S.bossKey, THEMES[S.bossKey][st.lv], () => stepDone()); },
-  siege(el){ S.sub = S.sub || {}; levelHost(el, S.bossKey, { kind:"siege", sk: S.sub.siege = S.sub.siege || {} }, () => stepDone()); },
-  final(el){ levelHost(el, S.bossKey, { kind:"final", sk:{ fire:"💥 FIRE" } }, () => stepDone()); },
+  action(el, st){ levelHost(el, S.bossKey, Object.assign({}, THEMES[S.bossKey][st.lv], { arcade: !!S.arcade, run: runFor() }), r => stepDone(r)); },
+  siege(el){ S.sub = S.sub || {}; levelHost(el, S.bossKey, { kind:"siege", arcade: !!S.arcade, sk: S.sub.siege = S.sub.siege || (S.arcade ? { endless:true, best0: bestWave() } : {}) }, r => stepDone(r)); },
+  final(el){ levelHost(el, S.bossKey, { kind:"final", arcade: !!S.arcade, run: runFor(), sk:{ fire:"💥 FIRE" } }, r => stepDone(r)); },
   finale(el){
     /* one big animation, no tapping: the boss swoops in, grabs the snowglobe, it activates and summons the treasure chest */
     const { setTimeout, setInterval } = stageTimers(el);
@@ -5012,7 +5169,7 @@ function start(data){
   if(data && data.S){ S = data.S; det = data.det || det; } else loadLocal();
   if(!S.diff) S.diff = loadDiff();
   if(S.plan && S.plan.some(p => p.kind === "action" && p.lv === undefined)) S.plan = null;
-  if(S.plan) STEPS = S.plan; else if(S.bossKey){ S.plan = makePlan(S.bossKey); STEPS = S.plan; }
+  if(S.arcade) STEPS = [S.arcade.step]; else if(S.plan) STEPS = S.plan; else if(S.bossKey){ S.plan = makePlan(S.bossKey); STEPS = S.plan; }
   render();
 }
 window.claude?.hot?.snapshot?.(() => ({ S, det }));
