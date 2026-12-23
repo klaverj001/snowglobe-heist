@@ -1604,7 +1604,7 @@ function levelHost(el, key, def, onWin){
     const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt;
     pollPad();
     if(ready > 0){ if(!$ov.innerHTML) ready -= dt; input.pressed = {}; input.taps = []; input.released = null; }
-    else if(over > 0){ over -= dt; if(over <= 0){ game = GAMES[K](key, sk); lives = LIVES0; ouches = 0; lost = 0; ready = 1.7; sfx("readygo", .7); if(K === "final") playMusic("kombat1"); } }
+    else if(over > 0){ over -= dt; if(over <= 0){ game = GAMES[K](key, sk); lives = LIVES0; ouches = 0; lost = K === "siege" ? 2 : 0; ready = 1.7; sfx("readygo", .7); if(K === "final") playMusic("kombat1"); } }
     else if(!won && !$ov.innerHTML) game.update(dt, input, api, t);
     input.pressed = {}; input.taps = []; input.released = null; input.ddx = input.ddy = 0;
     HUD_Y = game.lives ? 30 : 0;
@@ -2263,7 +2263,7 @@ const GAMES = {
       }
     };
   },
-  siege(key){
+  siege(key, sk){
     /* Snowglobe Defense: toy soldiers march down a winding snowy path to take the loot back.
        Tap a glowing spot, pick a tower; tap a tower to upgrade or sell it. Henry starts every wave himself. */
     const EASY = DF() < 1, HARD = DF() > 1.3, BAR = 374, HOME = { x: 742, y: 318 };
@@ -2292,27 +2292,44 @@ const GAMES = {
       mouse:   { e:"🐭", hp:2.6,sp:92, size:27, pay:5 },
       bear:    { e:"🧸", hp:15, sp:34, size:42, pay:14 },
       balloon: { e:"🎈", hp:5,  sp:56, size:34, pay:9, air:true },
-      jack:    { e:"🎁", hp:85, sp:27, size:62, pay:60 },
+      mini:    { e:"🎁", hp:42, sp:32, size:46, pay:40, boss:true },    /* little jack-in-the-box, halfway */
+      jack:    { e:"🎁", hp:120, sp:27, size:62, pay:60, boss:true },
     };
-    const WAVES = [
+    const WAVES = EASY ? [
       [["soldier",6,1.3]],
       [["soldier",5,1.2],["mouse",4,.9]],
-      EASY ? [["soldier",7,1],["bear",3,2]] : [["soldier",6,1],["balloon",3,1.4],["bear",2,2]],
-      EASY ? [["mouse",8,.6],["bear",3,1.8]] : [["mouse",8,.55],["bear",3,1.8],["balloon",5,1]],
-      EASY ? [["soldier",7,.9],["mouse",5,.6],["jack",1,1]] : [["soldier",7,.8],["balloon",4,1],["bear",3,1.6],["mouse",6,.5],["jack",1,1]],
-    ].map(w => w.map(([k, n, gap]) => [k, k === "jack" ? 1 : Math.max(1, Math.round(n * (EASY ? .8 : HARD ? 1.35 : 1))), gap]));
+      [["soldier",7,1],["bear",3,2]],
+      [["mouse",7,.6],["mini",1,1]],
+      [["bear",4,1.6],["soldier",7,.8]],
+      [["mouse",12,.5],["bear",3,1.5]],
+      [["soldier",10,.6],["bear",5,1.4]],
+      [["soldier",8,.7],["mouse",8,.5],["bear",4,1.4],["jack",1,1]],
+    ] : [
+      [["soldier",6,1.3]],
+      [["soldier",5,1.2],["mouse",4,.9]],
+      [["soldier",6,1],["balloon",3,1.4],["bear",2,2]],
+      [["mouse",7,.6],["bear",2,1.8],["mini",1,1]],
+      [["balloon",8,.8],["soldier",7,.8]],
+      [["bear",6,1.4],["mouse",9,.5]],
+      [["soldier",10,.55],["balloon",6,.8],["bear",4,1.4]],
+      [["mouse",9,.5],["bear",5,1.4],["balloon",6,.8],["soldier",8,.6],["jack",1,1]],
+    ].map(w => w.map(([k, n, gap]) => [k, k === "jack" || k === "mini" ? 1 : Math.max(1, Math.round(n * (EASY ? .8 : HARD ? 1.35 : 1))), gap]));
     const HPK = EASY ? .75 : HARD ? 1.4 : 1, SPK = EASY ? .85 : HARD ? 1.08 : 1;
     let flakes = EASY ? 190 : HARD ? 240 : 220, wave = 0, going = false, queue = [], qT = 0, foes = [], shots = [], parts = [], pops = [], conf = [], sel = null, boss = null;
     let banner = "BUILD A TOWER! ❄️", bannerT = 2.6, shake = 0, noCash = 0, winT = 0, built = 0, beaten = 0, frameT = 0;
+    /* out of hearts? try the same wave again with the same towers, plus a few extra snowflakes to fix the plan */
+    const save = () => { sk.save = { wave, flakes, beaten, tries: 0, tw: SPOTS.map(s => s.tw && [s.tw.def.id, s.tw.lv, s.tw.paid]) }; };
+    if(sk.save){ const v = sk.save; v.tries++; wave = v.wave; flakes = v.flakes + 50 * v.tries; beaten = v.beaten;
+      v.tw.forEach((a, i) => { if(a){ SPOTS[i].tw = { def: TOWERS.find(d => d.id === a[0]), lv: a[1], cool: .3, paid: a[2], pop: 0, kick: 0, ang: 0 }; built++; } }); banner = "MAKE IT STRONGER! 💪"; }
     const TOTAL = WAVES.flat().reduce((a, g) => a + g[1], 0);
     const say = (s, k) => { banner = s; bannerT = k || 1.8; };
     const pop = (txt, x, y, col, size) => { if(pops.length < 30) pops.push({ txt, x, y, col: col || "#ffd34d", size: size || 22, t: .9 }); };
     const burst = (x, y, col, n, sp) => { if(parts.length > 220) return; for(let i = 0; i < n; i++){ const a = Math.random()*7, v = (sp || 150) * (.3 + Math.random()*.8); parts.push({ x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v - 50, t: .5, col, s: 3 + Math.random()*4 }); } };
-    const startWave = api => { going = true; sel = null; queue = []; let first = true; WAVES[wave].forEach(([k, n, gap]) => { for(let i = 0; i < n; i++){ queue.push({ k, wait: first ? .3 : i === 0 ? 2 : gap }); first = false; } }); qT = queue[0].wait; say(wave === WAVES.length - 1 ? "LAST WAVE!" : `WAVE ${wave + 1}!`); api.sfx("alarm", .4); };
+    const startWave = api => { const tries = sk.save && sk.save.wave === wave ? sk.save.tries : 0; save(); sk.save.tries = tries; sk.save.flakes -= 50 * tries; going = true; sel = null; queue = []; let first = true; WAVES[wave].forEach(([k, n, gap]) => { for(let i = 0; i < n; i++){ queue.push({ k, wait: first ? .3 : i === 0 ? 2 : gap }); first = false; } }); qT = queue[0].wait; say(wave === WAVES.length - 1 ? "LAST WAVE!" : `WAVE ${wave + 1}!`); api.sfx("alarm", .4); };
     const hurtFoe = (f, d, api) => { if(f.dead) return; f.hp -= d; f.hurt = .12; if(f.hp > 0) return;
-      f.dead = true; f.dieT = .5; beaten++; const pay = FOES[f.k].pay; flakes += pay; pop(`+${pay} ❄️`, f.x, f.y - 24); burst(f.x, f.y - 8, f.air ? "#ff5a6a" : "#ffd34d", f.k === "jack" ? 40 : 9); api.sfx("popup", .35);
-      if(f.k !== "soldier" || Math.random() < .5) api.coin(f.k === "jack" ? 8 : 1, f.x, f.y - 30);
-      if(f.k === "jack"){ boss = null; shake = .6; say("BOSS DOWN!"); api.sfx("boom", .9); } };
+      f.dead = true; f.dieT = .5; beaten++; const pay = FOES[f.k].pay; flakes += pay; pop(`+${pay} ❄️`, f.x, f.y - 24); burst(f.x, f.y - 8, f.air ? "#ff5a6a" : "#ffd34d", FOES[f.k].boss ? 40 : 9); api.sfx("popup", .35);
+      if(f.k !== "soldier" || Math.random() < .5) api.coin(f.k === "jack" ? 8 : f.k === "mini" ? 4 : 1, f.x, f.y - 30);
+      if(FOES[f.k].boss){ boss = null; shake = .6; say("BOSS DOWN!"); api.sfx("boom", .9); } };
     const build = (spot, def, api) => { if(flakes < def.cost){ noCash = .6; api.sfx("wrong", .4); return false; } flakes -= def.cost; spot.tw = { def, lv: 1, cool: .3, paid: def.cost, pop: .35, kick: 0, ang: 0 }; built++; sel = null; api.sfx("popup", .6); burst(spot.x, spot.y + 10, "#fff", 12); return true; };
     const upgrade = (spot, api) => { const tw = spot.tw, c = upCost(tw); if(tw.lv >= 3) return false; if(flakes < c){ noCash = .6; api.sfx("wrong", .4); return false; } flakes -= c; tw.paid += c; tw.lv++; tw.pop = .35; api.sfx("powerup", .5); burst(spot.x, spot.y, "#ffd34d", 16); if(tw.lv === 3){ pop("MAX!", spot.x, spot.y - 34, "#ffd34d", 28); sel = null; } return true; };
     const GO = { x: 690, w: 100 }, UP = { x: 330, w: 220 }, SELL = { x: 566, w: 108 };
@@ -2341,7 +2358,7 @@ const GAMES = {
       ctx.translate(f.x, f.y - up - bob); if(f.dead){ ctx.globalAlpha = Math.max(0, f.dieT * 2); ctx.scale(1 + (.5 - f.dieT), 1 + (.5 - f.dieT)); } else ctx.rotate(Math.sin(f.ph) * .09);
       if(f.hurt > 0 && !f.dead) ctx.globalAlpha = .55;
       if(!f.air){ /* wind-up key turning on its back */ ctx.save(); ctx.translate(-F.size * .42 * f.dir, 0); ctx.scale(Math.cos(t * 5 + f.ph0), 1); ctx.strokeStyle = "#e8b93a"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(-4, -4, 4, 0, 7); ctx.moveTo(0, 4); ctx.arc(-4, 4, 4, 0, 7); ctx.stroke(); ctx.restore(); }
-      if(f.k === "jack"){ const open = 1 - Math.max(0, f.hp) / f.max, h = 14 + open * 16 + Math.sin(t * 9) * 4;
+      if(F.boss){ if(f.k === "mini") ctx.scale(.72, .72); const open = 1 - Math.max(0, f.hp) / f.max, h = 14 + open * 16 + Math.sin(t * 9) * 4;
         ctx.strokeStyle = "#dfe6ee"; ctx.lineWidth = 4; ctx.beginPath(); for(let i = 0; i <= 8; i++){ const yy = -14 - h * i / 8, xx = i % 2 ? 7 : -7; i ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy); } ctx.stroke();
         ctx.fillStyle = "#ffe2c0"; ctx.beginPath(); ctx.arc(0, -22 - h, 13, 0, 7); ctx.fill(); ctx.fillStyle = "#2fae6a"; ctx.beginPath(); ctx.moveTo(-14, -28 - h); ctx.lineTo(-20, -48 - h); ctx.lineTo(0, -38 - h); ctx.lineTo(20, -48 - h); ctx.lineTo(14, -28 - h); ctx.fill(); ctx.fillStyle = "#ffd34d"; [-20, 20].forEach(x => { ctx.beginPath(); ctx.arc(x, -48 - h, 4, 0, 7); ctx.fill(); });
         ctx.fillStyle = "#1b1b1b"; [-5, 5].forEach(x => { ctx.beginPath(); ctx.arc(x, -24 - h, 2.2, 0, 7); ctx.fill(); }); ctx.strokeStyle = "#c22"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, -20 - h, 6, .2, Math.PI - .2); ctx.stroke();
@@ -2349,7 +2366,7 @@ const GAMES = {
       else emoji(ctx, F.e, 0, 0, F.size);
       if(f.slow < 1 && !f.dead){ ctx.fillStyle = "rgba(130,210,255,.38)"; ctx.beginPath(); ctx.arc(0, 0, F.size * .52, 0, 7); ctx.fill(); }
       ctx.restore(); ctx.globalAlpha = 1;
-      if(f.hp < f.max && !f.dead && f.k !== "jack"){ const y = f.y - up - F.size * .5 - 9; ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(f.x - 16, y, 32, 5); ctx.fillStyle = "#ff5a3a"; ctx.fillRect(f.x - 15, y + 1, 30 * Math.max(0, f.hp) / f.max, 3); } };
+      if(f.hp < f.max && !f.dead && !F.boss){ const y = f.y - up - F.size * .5 - 9; ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(f.x - 16, y, 32, 5); ctx.fillStyle = "#ff5a3a"; ctx.fillRect(f.x - 15, y + 1, 30 * Math.max(0, f.hp) / f.max, 3); } };
     return {
       lives: true,
       progress: () => winT > 2.2 ? 1 : Math.min(.99, beaten / TOTAL),
@@ -2372,14 +2389,14 @@ const GAMES = {
         });
         if(!going) return;
         /* toys arrive one by one */
-        if(queue.length){ qT -= dt; if(qT <= 0){ const { k } = queue.shift(), F = FOES[k], hp = F.hp * HPK * (.62 + wave * .22); const f = { k, s: 0, hp, max: hp, air: F.air, slow: 1, hurt: 0, ph: 0, ph0: Math.random() * 6, dir: 1, x: -40, y: 98 }; foes.push(f); if(queue.length) qT = queue[0].wait;
-            if(k === "jack"){ boss = f; say("JACK-IN-THE-BOX!", 2.2); api.sfx("roar", .7); shake = .4; } } }
+        if(queue.length){ qT -= dt; if(qT <= 0){ const { k } = queue.shift(), F = FOES[k], hp = F.hp * HPK * (.62 + wave * (HARD ? .33 : .24)); const f = { k, s: 0, hp, max: hp, air: F.air, slow: 1, hurt: 0, ph: 0, ph0: Math.random() * 6, dir: 1, x: -40, y: 98 }; foes.push(f); if(queue.length) qT = queue[0].wait;
+            if(F.boss){ boss = f; say(k === "mini" ? "MINI BOSS!" : "JACK-IN-THE-BOX!", 2.2); api.sfx("roar", .7); shake = .4; } } }
         foes.forEach(f => { if(!f.dead) f.slow = 1; });
         SPOTS.forEach(s => { if(s.tw && s.tw.def.slow){ const R = s.tw.def.range[s.tw.lv-1], k = s.tw.def.slow[s.tw.lv-1]; foes.forEach(f => { if(!f.dead && Math.hypot(f.x - s.x, f.y - s.y) < R) f.slow = Math.min(f.slow, k); }); } });
         for(const f of foes){ if(f.dead) continue; f.hurt = Math.max(0, f.hurt - dt); const v = FOES[f.k].sp * SPK * f.slow; f.v = v; f.s += v * dt; f.ph += v * dt * .16; const p = at(f.s); if(Math.abs(p.x - f.x) > .05) f.dir = p.x > f.x ? 1 : -1; f.x = p.x; f.y = p.y;
           if(f.s >= LEN){ shake = .4; burst(HOME.x, HOME.y, "#ff6a6a", 14);
             /* the boss bounces back to the start, so he always has to be beaten */
-            if(f.k === "jack"){ f.s = 0; f.x = -40; f.y = 98; say("HE'S COMING BACK!"); } else { f.dead = true; f.dieT = 0; beaten++; }
+            if(FOES[f.k].boss){ f.s = 0; f.x = -40; f.y = 98; say("HE'S COMING BACK!"); } else { f.dead = true; f.dieT = 0; beaten++; }
             if(api.die()) return; } }
         /* towers pick the toy that is closest to the loot */
         SPOTS.forEach(s => { const tw = s.tw; if(!tw || !tw.def.rate) return; const d = tw.def, L = tw.lv - 1; tw.cool -= dt;
@@ -2394,7 +2411,7 @@ const GAMES = {
         shots = shots.filter(b => b.t < b.dur);
         if(!queue.length && !foes.some(f => !f.dead)){ going = false; shots = []; wave++;
           if(wave >= WAVES.length){ winT = .001; sel = null; say("THE LOOT IS SAFE! 🏆", 2.1); api.sfx("victory", .9); }
-          else { const b = 35 + wave * 10; flakes += b; say("WAVE CLEAR!"); pop(`+${b} ❄️`, 67, BAR - 8, "#bfe9ff", 28); api.sfx("correct", .6); } }
+          else { const b = 35 + wave * 10; flakes += b; say("WAVE CLEAR!"); save(); pop(`+${b} ❄️`, 67, BAR - 8, "#bfe9ff", 28); api.sfx("correct", .6); } }
       },
       draw(ctx, t){
         ctx.save(); if(shake) ctx.translate((Math.random()-.5) * 8, (Math.random()-.5) * 5); ctx.drawImage(field, 0, 0);
@@ -2423,7 +2440,7 @@ const GAMES = {
         else if(sel){ const tw = sel.tw, max = tw.lv >= 3, c = upCost(tw), ok = !max && flakes >= c; box(136, 180, "rgba(255,255,255,.1)"); drawTower(ctx, tw.def, tw.lv, 172, BAR + 42, 1, null, t); for(let i = 0; i < 3; i++){ ctx.globalAlpha = i < tw.lv ? 1 : .25; emoji(ctx, "⭐", 218 + i * 32, BAR + 39, 26); } ctx.globalAlpha = 1;
           box(UP.x, UP.w, ok ? "#2a9a5a" : "#222c45", ok ? "#8af0b8" : null); if(max) word("MAX!", UP.x + UP.w/2, BAR + 39, 28, "#ffd34d"); else { ctx.globalAlpha = ok ? 1 : .5; emoji(ctx, "⬆️", UP.x + 50, BAR + 38, 36); word(`❄️${c}`, UP.x + 138, BAR + 39, 28, "#fff"); ctx.globalAlpha = 1; }
           box(SELL.x, SELL.w, "#7a3a4a"); emoji(ctx, "♻️", SELL.x + 26, BAR + 38, 26); word(`+${sellFor(tw)}`, SELL.x + 74, BAR + 39, 22, "#fff"); }
-        else if(!going && wave < WAVES.length){ /* who comes next */ const w = WAVES[wave]; box(136, 540, "rgba(255,255,255,.07)"); const step = Math.min(120, 500 / w.length), x0 = 406 - (w.length - 1) * step / 2; w.forEach(([k, n], i) => { const x = x0 + i * step; if(k === "jack"){ ctx.save(); ctx.translate(x, BAR + 52); ctx.scale(.62, .62); drawFoe(ctx, { k:"jack", x:0, y:6, hp:1, max:1, slow:1, hurt:0, ph:0, ph0:0, dir:1 }, t); ctx.restore(); } else { emoji(ctx, FOES[k].e, x - 20, BAR + 38, 32); word("×" + n, x + 22, BAR + 39, 22, "#fff"); } }); }
+        else if(!going && wave < WAVES.length){ /* who comes next */ const w = WAVES[wave]; box(136, 540, "rgba(255,255,255,.07)"); const step = Math.min(120, 500 / w.length), x0 = 406 - (w.length - 1) * step / 2; w.forEach(([k, n], i) => { const x = x0 + i * step; if(FOES[k].boss){ ctx.save(); ctx.translate(x, BAR + 52); ctx.scale(.62, .62); drawFoe(ctx, { k, x:0, y:6, hp:1, max:1, slow:1, hurt:0, ph:0, ph0:0, dir:1 }, t); ctx.restore(); } else { emoji(ctx, FOES[k].e, x - 20, BAR + 38, 32); word("×" + n, x + 22, BAR + 39, 22, "#fff"); } }); }
         if(!going && wave < WAVES.length){ const k = built ? .5 + .5 * Math.sin(t * 5) : 0; box(GO.x, GO.w, built ? `rgb(${40 + k * 30},${170 + k * 40},90)` : "#3a4460", built ? "#fff" : null); ctx.textBaseline = "middle"; ctx.textAlign = "center"; ctx.font = '36px "Luckiest Guy", sans-serif'; ctx.fillStyle = built ? "#fff" : "#8a94b0"; ctx.fillText("GO!", GO.x + GO.w/2, BAR + 42); }
         else if(going){ box(GO.x, GO.w, "rgba(255,255,255,.1)"); emoji(ctx, "🧸", GO.x + 30, BAR + 38, 26); word(queue.length + foes.filter(f => !f.dead).length, GO.x + 68, BAR + 39, 28, "#fff"); }
         /* one flag per wave */
