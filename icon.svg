@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="bg" cx=".5" cy=".42" r=".8"><stop offset="0" stop-color="#8a4df0"/><stop offset=".55" stop-color="#4a23a8"/><stop offset="1" stop-color="#1c0f55"/></radialGradient>
+    <radialGradient id="halo" cx=".5" cy=".5" r=".5"><stop offset=".55" stop-color="#ffe08a" stop-opacity=".6"/><stop offset="1" stop-color="#ffe08a" stop-opacity="0"/></radialGradient>
+    <radialGradient id="glass" cx=".4" cy=".3" r=".8"><stop offset="0" stop-color="#d9f4ff"/><stop offset=".5" stop-color="#7cc8f5"/><stop offset="1" stop-color="#2f78cf"/></radialGradient>
+    <linearGradient id="gold" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff0a0"/><stop offset=".4" stop-color="#ffc93a"/><stop offset="1" stop-color="#c77d10"/></linearGradient>
+    <linearGradient id="red" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ff5a5f"/><stop offset="1" stop-color="#b3192c"/></linearGradient>
+    <linearGradient id="mask" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#3a3357"/><stop offset="1" stop-color="#15112b"/></linearGradient>
+    <clipPath id="orb"><circle cx="512" cy="432" r="312"/></clipPath>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <g fill="#fff" opacity=".5"><circle cx="120" cy="170" r="13"/><circle cx="905" cy="150" r="16"/><circle cx="85" cy="520" r="10"/><circle cx="945" cy="480" r="11"/><circle cx="140" cy="860" r="14"/><circle cx="900" cy="830" r="12"/><circle cx="250" cy="70" r="9"/><circle cx="760" cy="62" r="9"/></g>
+  <circle cx="512" cy="432" r="470" fill="url(#halo)"/>
+  <g transform="translate(512 520) scale(1.07) translate(-512 -532)">
+  <!-- base -->
+  <ellipse cx="512" cy="935" rx="320" ry="34" fill="#0d0630" opacity=".45"/>
+  <path d="M250 716 H774 L826 880 Q830 926 784 926 H240 Q194 926 198 880 Z" fill="url(#red)"/>
+  <path d="M212 836 H812 L826 880 Q830 926 784 926 H240 Q194 926 198 880 Z" fill="url(#gold)"/>
+  <rect x="262" y="690" width="500" height="58" rx="29" fill="url(#gold)"/>
+  <g fill="#ffd95a"><path d="M512 762l13 27 30 4-22 21 5 30-26-14-26 14 5-30-22-21 30-4z"/></g>
+  <!-- globe -->
+  <circle cx="512" cy="432" r="312" fill="url(#glass)"/>
+  <g clip-path="url(#orb)">
+    <path d="M170 640 Q340 545 512 590 T860 610 V800 H170 Z" fill="#fff"/>
+    <path d="M170 690 Q400 620 860 680 V800 H170 Z" fill="#dcecfb"/>
+    <!-- trees poke out behind the mask -->
+    <g><path d="M512 268 L672 420 H352 Z" fill="#15804a"/><path d="M512 196 L634 322 H390 Z" fill="#1b9656"/><path d="M512 126 L598 226 H426 Z" fill="#23ad66"/>
+      <path d="M512 126 L556 177 Q534 196 512 180 Q490 196 468 177 Z" fill="#fff"/></g>
+    <g fill="#fff"><circle cx="300" cy="300" r="17"/><circle cx="350" cy="205" r="12"/><circle cx="720" cy="290" r="16"/><circle cx="668" cy="192" r="12"/><circle cx="255" cy="560" r="13"/><circle cx="775" cy="560" r="14"/><circle cx="420" cy="170" r="8"/><circle cx="745" cy="395" r="9"/><circle cx="270" cy="395" r="9"/></g>
+  </g>
+  <circle cx="512" cy="432" r="306" fill="none" stroke="#fff" stroke-width="12" opacity=".55"/>
+  <!-- burglar mask wrapped round the globe -->
+  <g>
+    <path d="M806 420 L912 352 Q934 344 928 368 L884 436 L934 500 Q942 524 916 520 L804 482 Z" fill="#241d40"/>
+    <path d="M204 388 Q350 330 512 376 Q674 330 820 388 Q838 470 800 534 Q700 590 598 536 Q548 508 512 508 Q476 508 426 536 Q324 590 224 534 Q186 470 204 388 Z" fill="url(#mask)"/>
+    <path d="M214 396 Q350 344 512 390 Q674 344 810 396" fill="none" stroke="#7a6cb8" stroke-width="9" stroke-linecap="round" opacity=".75"/>
+    <!-- cheeky eyes -->
+    <path d="M268 462 Q352 396 444 474 Q356 536 268 462 Z" fill="#fff"/><path d="M756 462 Q672 396 580 474 Q668 536 756 462 Z" fill="#fff"/>
+    <circle cx="376" cy="466" r="31" fill="#1b1436"/><circle cx="668" cy="466" r="31" fill="#1b1436"/>
+    <circle cx="388" cy="454" r="11" fill="#fff"/><circle cx="680" cy="454" r="11" fill="#fff"/>
+  </g>
+  <!-- grin in the snow -->
+  <path d="M414 604 Q520 672 622 590" fill="none" stroke="#1b1436" stroke-width="19" stroke-linecap="round"/>
+  <path d="M606 576 Q628 582 632 602" fill="none" stroke="#1b1436" stroke-width="15" stroke-linecap="round"/>
+  <!-- glass shine -->
+  
+  <path d="M268 330 Q306 214 416 164" fill="none" stroke="#fff" stroke-width="34" stroke-linecap="round" opacity=".85"/><circle cx="462" cy="146" r="16" fill="#fff" opacity=".85"/>
+  </g>
+</svg>
