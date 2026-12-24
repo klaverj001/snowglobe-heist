@@ -981,6 +981,7 @@ const GAME_CARDS = [
    These five make more sense as a set of longer and longer levels. */
 const LEVEL_GAMES = ["platform","maze","dig","match","throw"], LEVELS = 6, HEIST_LEVELS = 4,   /* heists take turns through levels 1-4; 5 and 6 are for the picker */
   STAGES = [2, 2, 3, 3, 4, 5];
+const TD = { fast:false, auto:false };   /* tower defense: double speed and auto-start stay as he left them */
 const SLIPS = { whack:3, slice:3, catch:3 };   /* endless Bonk, Slicing and Catching: every third one that gets away costs a heart */
 /* a game opens once it has been beaten in a heist (stars remember that, so older heists count too) */
 function openGames(){
@@ -2459,14 +2460,16 @@ const GAMES = {
     const EASY = DF() < 1, HARD = DF() > 1.3, BAR = 374, HOME = { x: 742, y: 318 };
     const rr = (ctx, x, y, w, h, r) => { ctx.beginPath(); if(ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); };
     /* the path: straight bits with round corners, turned into evenly spaced points */
-    const WAY = [[-40, 98], [646, 98], [646, 208], [132, 208], [132, 318], [HOME.x - 34, 318]], PTS = [];
-    { const raw = [], R = 46; raw.push(WAY[0]);
+    const WAY = [[-40, 98], [646, 98], [646, 208], [132, 208], [132, 318], [HOME.x - 34, 318]], SIDE = [[840, 208], [132, 208], [132, 318], [HOME.x - 34, 318]];
+    const trace = WAY => { const PTS = [], raw = [], R = 46; raw.push(WAY[0]);
       for(let i = 1; i < WAY.length - 1; i++){ const [a, b, c] = [WAY[i-1], WAY[i], WAY[i+1]], u = (p, q) => { const d = Math.hypot(q[0]-p[0], q[1]-p[1]); return [(q[0]-p[0])/d, (q[1]-p[1])/d]; };
         const u1 = u(b, a), u2 = u(b, c), s = [b[0]+u1[0]*R, b[1]+u1[1]*R], e = [b[0]+u2[0]*R, b[1]+u2[1]*R];
         for(let k = 0; k <= 12; k++){ const f = k/12, g = 1-f; raw.push([g*g*s[0]+2*g*f*b[0]+f*f*e[0], g*g*s[1]+2*g*f*b[1]+f*f*e[1]]); } }
       raw.push(WAY[WAY.length-1]);
-      let left = 0; for(let i = 1; i < raw.length; i++){ const [x0,y0] = raw[i-1], [x1,y1] = raw[i], d = Math.hypot(x1-x0, y1-y0); if(!d) continue; let p = left; while(p < d){ PTS.push([x0+(x1-x0)*p/d, y0+(y1-y0)*p/d]); p += 4; } left = p - d; } }
-    const LEN = (PTS.length - 1) * 4, at = s => { const i = Math.max(0, Math.min(PTS.length - 1, s / 4)), a = PTS[Math.floor(i)], b = PTS[Math.min(PTS.length - 1, Math.floor(i) + 1)], f = i % 1; return { x: a[0]+(b[0]-a[0])*f, y: a[1]+(b[1]-a[1])*f }; };
+      let left = 0; for(let i = 1; i < raw.length; i++){ const [x0,y0] = raw[i-1], [x1,y1] = raw[i], d = Math.hypot(x1-x0, y1-y0); if(!d) continue; let p = left; while(p < d){ PTS.push([x0+(x1-x0)*p/d, y0+(y1-y0)*p/d]); p += 4; } left = p - d; } return PTS; };
+    /* two roads: the long way round, and a shortcut in from the right. Both are measured so that LEN is the snowglobe */
+    const ROADS = [trace(WAY), trace(SIDE)], PTS = ROADS[0], LEN = (PTS.length - 1) * 4, FROM = [0, LEN - (ROADS[1].length - 1) * 4];
+    const at = (s, road) => { const PTS = ROADS[road || 0], i = Math.max(0, Math.min(PTS.length - 1, (s - FROM[road || 0]) / 4)), a = PTS[Math.floor(i)], b = PTS[Math.min(PTS.length - 1, Math.floor(i) + 1)], f = i % 1; return { x: a[0]+(b[0]-a[0])*f, y: a[1]+(b[1]-a[1])*f }; };
     const SPOTS = [[120,153],[250,153],[380,153],[510,153],[716,153],[62,263],[230,263],[360,263],[490,263],[620,263]].map(([x, y]) => ({ x, y, tw: null }));
     const TOWERS = [
       { id:"snow",  e:"⚪", cost:60,  range:[105,124,144], dmg:[1,1.9,3.2],  rate:[.75,.6,.48], air:true },     /* snowball cannon: good at everything */
@@ -2478,13 +2481,22 @@ const GAMES = {
     const CARDS = EASY ? TOWERS.filter(d => ["snow","candy","fire"].includes(d.id)) : TOWERS, CW = 104, cardX = i => 190 + i * (CW + 4);
     /* three separate upgrades per tower: d = damage (or how strongly it slows), r = range, s = speed (plus splash / how long it slows).
        Easy keeps one button that does all three at once. */
-    const KINDS = [["d","💥"],["r","🎯"],["s","⚡"]], PRICE = { d:[.5,.9], r:[.25,.45], s:[.4,.7] };
-    const looks = up => { const n = up.d + up.r + up.s - 3; return n >= 5 ? 3 : n >= 2 ? 2 : 1; };   /* the tower gets fancier as it grows */
-    const isMax = tw => tw.up.d + tw.up.r + tw.up.s >= 9;
-    const cheapest = tw => KINDS.map(x => x[0]).filter(k => tw.up[k] < 3).sort((a, b) => PRICE[a][tw.up[a]-1] - PRICE[b][tw.up[b]-1])[0];
+    const KINDS = [["d","💥"],["r","🎯"],["s","⚡"]], PRICE = { d:[.5,1.5], r:[.25,1.2], s:[.4,1.4] };
+    /* the last step of a path is special. Only one path per tower can get there, so two of the same tower can turn out very different */
+    const SPECIAL = {
+      snow:  { d:["💣","GIANT SNOWBALLS!"], r:["🔀","BOUNCING SHOTS!"], s:["🔱","TRIPLE SHOT!"] },
+      candy: { d:["💥","CLUSTER CANDY!"], r:["🎈","BALLOON HUNTER!"], s:["🍯","STICKY CANDY!"] },
+      fan:   { d:["🧊","DEEP FREEZE!"], r:["🌨️","BLIZZARD!"], s:["💨","WIND GUST!"] },
+      star:  { d:["💀","BOSS BUSTER!"], r:["🌍","WHOLE MAP!"], s:["🌩️","CHAIN LIGHTNING!"] },
+      fire:  { d:["♨️","BURNING TOYS!"], r:["☄️","FIREBALLS!"], s:["🌋","MELTDOWN!"] } };
+    const open = (tw, k) => tw.up[k] < 2 || (tw.up[k] === 2 && !["d","r","s"].some(x => x !== k && tw.up[x] >= 3));
+    const reachOf = tw => tw.def.id === "star" && tw.up.r >= 3 ? 1200 : tw.def.range[tw.up.r - 1];
+    const looks = up => { const n = up.d + up.r + up.s - 3; return Math.max(up.d, up.r, up.s) >= 3 ? 3 : n >= 2 ? 2 : 1; };   /* the tower gets fancier as it grows */
+    const isMax = tw => !["d","r","s"].some(k => open(tw, k));
+    const cheapest = tw => KINDS.map(x => x[0]).filter(k => open(tw, k)).sort((a, b) => PRICE[a][tw.up[a]-1] - PRICE[b][tw.up[b]-1])[0];
     const upCost = (tw, k) => { if(isMax(tw)) return 0;
-      if(EASY){ const n = Math.min(tw.up.d, tw.up.r, tw.up.s); return Math.round(tw.def.cost * (n === 1 ? .9 : 1.5) * .7 / 5) * 5; }
-      k = k || cheapest(tw); return tw.up[k] >= 3 ? 0 : Math.round(tw.def.cost * PRICE[k][tw.up[k]-1] / 5) * 5; };
+      if(EASY){ const n = Math.min(tw.up.d, tw.up.r, tw.up.s, 2); return Math.round(tw.def.cost * (n === 1 ? .9 : 1.5) * .7 / 5) * 5; }
+      k = k || cheapest(tw); return !open(tw, k) ? 0 : Math.round(tw.def.cost * PRICE[k][tw.up[k]-1] / 5) * 5; };
     const mkTower = (def, up, paid) => ({ def, up, lv: looks(up), cool: .3, paid, pop: 0, kick: 0, ang: 0 });
     const sellFor = tw => going ? Math.round(tw.paid * .7 / 5) * 5 : tw.paid;   /* between waves he can move towers for free */
     const FOES = {
@@ -2492,6 +2504,8 @@ const GAMES = {
       mouse:   { e:"🐭", hp:2.6,sp:92, size:27, pay:5 },
       bear:    { e:"🧸", hp:15, sp:34, size:42, pay:14 },
       balloon: { e:"🎈", hp:5,  sp:56, size:34, pay:9, air:true },
+      gift:    { e:"🎁", hp:7,  sp:46, size:34, pay:8 },                /* bursts open: three mice jump out */
+      knight:  { e:"💂", hp:9,  sp:42, size:36, pay:13, badge:"🛡️" },   /* armour: only fire, candy and the villain's power really hurt him */
       jack:    { e:"🎁", hp:62,  sp:30, size:88,  pay:60,  boss:true, name:"GIANT JACK-IN-THE-BOX", k:1.35 },   /* springs forward */
       king:    { e:"🧸", hp:76, sp:25, size:104, pay:80,  boss:true, name:"TEDDY KING", k:1 },                /* bursts into little teddies */
       robot:   { e:"🤖", hp:165, sp:22, size:112, pay:100, boss:true, name:"MEGA ROBOT", k:1 },                /* freezes towers, gets angry */
@@ -2501,28 +2515,28 @@ const GAMES = {
       [["soldier",5,1.2],["mouse",4,.9]],
       [["soldier",7,1],["bear",3,2]],
       [["mouse",7,.6],["jack",1,1]],
-      [["bear",4,1.6],["soldier",7,.8]],
+      [["gift",3,1.8],["bear",3,1.6],["soldier",6,.8]],
       [["mouse",9,.5],["bear",2,1.5],["king",1,1]],
-      [["soldier",10,.6],["bear",5,1.4]],
+      [["soldier",8,.6],["knight",2,2],["bear",4,1.4]],
       [["soldier",8,.7],["mouse",8,.5],["bear",4,1.4],["robot",1,1]],
     ] : [
       [["soldier",6,1.3]],
       [["soldier",5,1.2],["mouse",4,.9]],
       [["soldier",6,1],["balloon",3,1.4],["bear",2,2]],
       [["mouse",7,.6],["bear",2,1.8],["jack",1,1]],
-      [["balloon",8,.8],["soldier",7,.8]],
-      [["mouse",9,.5],["bear",3,1.4],["king",1,1]],
-      [["soldier",10,.55],["balloon",6,.8],["bear",4,1.4]],
-      [["mouse",9,.5],["bear",5,1.4],["balloon",6,.8],["soldier",8,.6],["robot",1,1]],
+      [["gift",3,1.6],["balloon",7,.8],["soldier",6,.8]],
+      [["mouse",8,.5],["knight",3,1.6],["king",1,1]],
+      [["soldier",8,.55],["gift",4,1.2],["balloon",6,.8],["knight",4,1.3]],
+      [["gift",4,1.1],["bear",5,1.4],["balloon",6,.8],["knight",4,1.2],["robot",1,1]],
     ].map(w => w.map(([k, n, gap]) => [k, FOES[k].boss ? 1 : Math.max(1, Math.round(n * (EASY ? .8 : HARD ? 1.35 : 1))), gap]));
     /* endless: waves are made up as he goes. A big boss every 4th wave, two of them from wave 12, three from wave 20.
        After wave 8 the toys get 18% tougher every wave while the towers stop at level 3, so every run ends some day. */
     const ENDLESS = !!sk.endless, NW = ENDLESS ? Infinity : WAVES.length, made = {};
     const makeWave = w => { const c = 1 + w * .12, m = EASY ? .8 : HARD ? 1.35 : 1, sq = 1 + w * .04, n = (x, max) => Math.min(max, Math.max(1, Math.round(x * c * m))), air = w > 1 && !EASY, G = [];
       const add = (k, x, gap, max) => G.push([k, n(x, max || 22), gap / sq]);
-      if(w % 4 === 0){ add("soldier", 6, 1.2); if(w) add("mouse", 4, .7); if(w > 4) add("bear", 2, 1.5, 14); }
-      else if(w % 4 === 1){ add("soldier", 5, 1.1); add("mouse", 4, .8); if(air) add("balloon", 3, 1); }
-      else if(w % 4 === 2){ add("soldier", 5, 1); add("bear", 2, 1.8, 14); if(air) add("balloon", 3, 1.2); }
+      if(w % 4 === 0){ add("soldier", 6, 1.2); if(w) add("mouse", 4, .7); if(w > 3) add("gift", 2, 1.5, 14); }
+      else if(w % 4 === 1){ add("soldier", 5, 1.1); add("mouse", 4, .8); if(w > 4) add("knight", 2, 1.5, 14); if(air) add("balloon", 3, 1); }
+      else if(w % 4 === 2){ add("soldier", 5, 1); add("bear", 2, 1.8, 14); if(w > 5) add("gift", 2, 1.4, 14); if(air) add("balloon", 3, 1.2); }
       else { add("mouse", 5, .6); add("bear", 1.5, 1.6, 12); const B = ["jack", "king", "robot"], r = Math.floor(w / 4), many = w >= 19 ? 3 : w >= 11 ? 2 : 1; for(let i = 0; i < many; i++) G.push([B[(r + i) % 3], 1, 6]); }
       return G; };
     const waveAt = w => ENDLESS ? made[w] = made[w] || makeWave(w) : WAVES[w], count = w => waveAt(w).reduce((a, g) => a + g[1], 0);
@@ -2531,38 +2545,57 @@ const GAMES = {
     let flakes = (EASY ? 190 : HARD ? 240 : 220) + (sk.endless ? 80 : 0), wave = 0, going = false, queue = [], qT = 0, foes = [], shots = [], parts = [], pops = [], conf = [], sel = null, boss = null;
     let banner = "BUILD A TOWER! 🏰", bannerT = 2.6, shake = 0, noCash = 0, winT = 0, built = 0, beaten = 0, frameT = 0;
     /* out of hearts? try the same wave again with the same towers, plus a few extra snowflakes to fix the plan */
-    const save = () => { sk.save = { wave, flakes, beaten, tries: 0, tw: SPOTS.map(s => s.tw && [s.tw.def.id, s.tw.up, s.tw.paid]) }; saveLocal(); };
+    const save = () => { sk.save = { wave, flakes, beaten, tries: 0, pw: meter, tw: SPOTS.map(s => s.tw && [s.tw.def.id, s.tw.up, s.tw.paid]) }; saveLocal(); };
     if(sk.save){ const v = sk.save, again = sk.failed; if(again) v.tries++; sk.failed = false; wave = v.wave; flakes = v.flakes + 50 * v.tries; beaten = ENDLESS ? 0 : WAVES.slice(0, wave).flat().reduce((a, g) => a + g[1], 0);
       v.tw.forEach((a, i) => { if(a){ SPOTS[i].tw = mkTower(TOWERS.find(d => d.id === a[0]), typeof a[1] === "number" ? { d: a[1], r: a[1], s: a[1] } : Object.assign({}, a[1]), a[2]); built++; } }); banner = again ? "MAKE IT STRONGER! 💪" : "WELCOME BACK! 👋"; saveLocal(); const m = musicForStep(); if(m) playMusic(m); }
     const TOTAL = ENDLESS ? 0 : WAVES.flat().reduce((a, g) => a + g[1], 0);
     const say = (s, k) => { banner = s; bannerT = k || 1.8; };
     const pop = (txt, x, y, col, size) => { if(pops.length < 30) pops.push({ txt, x, y, col: col || "#ffd34d", size: size || 22, t: .9 }); };
     const burst = (x, y, col, n, sp) => { if(parts.length > 220) return; for(let i = 0; i < n; i++){ const a = Math.random()*7, v = (sp || 150) * (.3 + Math.random()*.8); parts.push({ x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v - 50, t: .5, col, s: 3 + Math.random()*4 }); } };
-    const startWave = api => { const tries = sk.save && sk.save.wave === wave ? sk.save.tries : 0; save(); sk.save.tries = tries; sk.save.flakes -= 50 * tries; saveLocal(); going = true; sel = null; queue = []; let first = true; if(ENDLESS) beaten = 0; waveAt(wave).forEach(([k, n, gap]) => { for(let i = 0; i < n; i++){ queue.push({ k, wait: first ? .3 : i === 0 ? 2 : gap }); first = false; } }); qT = queue[0].wait; say(wave === NW - 1 ? "LAST WAVE!" : `WAVE ${wave + 1}!`); api.sfx("alarm", .4); };
-    const hurtFoe = (f, d, api) => { if(f.dead) return; f.hp -= d; f.hurt = .12; if(f.hp > 0) return;
-      f.dead = true; f.dieT = FOES[f.k].boss ? 1.1 : .5; if(!f.extra) beaten++; const pay = FOES[f.k].pay; flakes += pay; pop(`+${pay} 💵`, f.x, f.y - 24); burst(f.x, f.y - 8, f.air ? "#ff5a6a" : "#ffd34d", FOES[f.k].boss ? 70 : 9, FOES[f.k].boss ? 320 : 0); api.sfx("popup", .35);
+    /* from wave 3 (Easy: wave 5) some toys take the shortcut on the right */
+    const sideEvery = w => EASY ? (w >= 4 ? 4 : 0) : w >= 2 ? (HARD ? 2 : 3) : 0;
+    const startWave = api => { waveT = 0; const tries = sk.save && sk.save.wave === wave ? sk.save.tries : 0; save(); sk.save.tries = tries; sk.save.flakes -= 50 * tries; saveLocal(); going = true; sel = null; queue = []; let first = true; if(ENDLESS) beaten = 0; waveAt(wave).forEach(([k, n, gap]) => { for(let i = 0; i < n; i++){ queue.push({ k, road: !FOES[k].boss && sideEvery(wave) && queue.length % sideEvery(wave) === 1 ? 1 : 0, wait: first ? .3 : i === 0 ? 2 : gap }); first = false; } }); qT = queue[0].wait; say(wave === NW - 1 ? "LAST WAVE!" : `WAVE ${wave + 1}!`); api.sfx("alarm", .4); };
+    const hurtFoe = (f, d, api, by) => { if(f.dead) return;
+      if(f.k === "knight" && !(f.melt > 0) && !["fire","candy","power","pierce"].includes(by)){ d *= .15; if(Math.random() < .25){ api.sfx("clink", .25); pop("🛡️", f.x, f.y - 30, "#fff", 20); } }
+      if(f.melt > 0) d *= 1.5;
+      f.hp -= d; f.hurt = .12; if(f.hp > 0) return;
+      f.dead = true; f.dieT = FOES[f.k].boss ? 1.1 : .5; if(!f.extra) beaten++; if(meter < 1){ meter = Math.min(1, meter + (f.extra ? .4 : 1) / (13 + Math.min(16, wave * 1.3))); if(meter >= 1) api.sfx("powerup", .7); } const pay = FOES[f.k].pay; flakes += pay; pop(`+${pay} 💵`, f.x, f.y - 24); burst(f.x, f.y - 8, f.air ? "#ff5a6a" : "#ffd34d", FOES[f.k].boss ? 70 : 9, FOES[f.k].boss ? 320 : 0); api.sfx("popup", .35);
       if(f.k !== "soldier" || Math.random() < .5) api.coin(FOES[f.k].boss ? 10 : 1, f.x, f.y - 30);
+      if(f.k === "gift"){ burst(f.x, f.y, "#ff5a6a", 16, 220); [-22, 0, 22].forEach(d => spawn("mouse", api, Math.max(FROM[f.road || 0], f.s + d), .55, f.road)); }
       if(FOES[f.k].boss){ boss = foes.find(o => !o.dead && FOES[o.k].boss) || null; shake = .9; say("BOSS DOWN! 🏆", 2.2); api.sfx("boom", 1); api.sfx("victory", .6); const m = musicForStep(); if(m && !boss) api.music(m);
         for(let i = 0; i < 40; i++) conf.push({ x: Math.random() * LW, y: -10 - Math.random() * 120, v: 160 + Math.random() * 140, r: 0, t: 3, c: `hsl(${Math.random()*360},90%,60%)` });
-        if(f.k === "king") for(let i = 0; i < 4; i++) spawn("bear", api, Math.max(0, f.s - 45 + i * 30), .55); } };
+        if(f.k === "king") for(let i = 0; i < 4; i++) spawn("bear", api, Math.max(FROM[f.road || 0], f.s - 45 + i * 30), .55, f.road); } };
     /* extra toys that a boss brings along; they don't count for the progress bar */
-    const spawn = (k, api, s, hpk) => { const hp = FOES[k].hp * HPK * TOUGH(wave) * hpk, p = at(s); foes.push({ k, s, hp, max: hp, slow: 1, hurt: 0, ph: 0, ph0: Math.random() * 6, dir: 1, x: p.x, y: p.y, extra: true }); burst(p.x, p.y, "#fff", 8); api.sfx("popup", .4); };
+    const spawn = (k, api, s, hpk, road) => { const hp = FOES[k].hp * HPK * TOUGH(wave) * hpk, p = at(s, road); foes.push({ k, s, road: road || 0, hp, max: hp, slow: 1, hurt: 0, ph: 0, ph0: Math.random() * 6, dir: 1, x: p.x, y: p.y, extra: true }); burst(p.x, p.y, "#fff", 8); api.sfx("popup", .4); };
     const build = (spot, def, api) => { if(flakes < def.cost){ noCash = .6; api.sfx("wrong", .4); return false; } flakes -= def.cost; spot.tw = mkTower(def, { d:1, r:1, s:1 }, def.cost); spot.tw.pop = .35; built++; sel = null; api.sfx("popup", .6); burst(spot.x, spot.y + 10, "#fff", 12); return true; };
-    const upgrade = (spot, api, k) => { const tw = spot.tw; if(isMax(tw) || (k && !EASY && tw.up[k] >= 3)) return false; const c = upCost(tw, k); if(flakes < c){ noCash = .6; api.sfx("wrong", .4); return false; }
-      if(!EASY) k = k || cheapest(tw); flakes -= c; tw.paid += c; (EASY ? ["d","r","s"] : [k]).forEach(x => { tw.up[x] = Math.min(3, tw.up[x] + 1); }); tw.lv = looks(tw.up); tw.pop = .35; api.sfx("powerup", .5); burst(spot.x, spot.y, "#ffd34d", 16);
-      if(isMax(tw)){ pop("MAX!", spot.x, spot.y - 34, "#ffd34d", 28); sel = null; } else pop(EASY ? "⬆️" : KINDS.find(x => x[0] === k)[1], spot.x, spot.y - 34, "#fff", 26); return true; };
-    const GO = { x: 690, w: 100 }, UP = { x: 330, w: 220 }, SELL = { x: 580, w: 96 }, UPS = KINDS.map(([k, e], i) => ({ k, e, x: 202 + i * 124, w: 118 }));
+    const upgrade = (spot, api, k) => { const tw = spot.tw; if(isMax(tw) || (k && !EASY && !open(tw, k))){ api.sfx("wrong", .3); return false; } const c = upCost(tw, k); if(flakes < c){ noCash = .6; api.sfx("wrong", .4); return false; }
+      if(!EASY) k = k || cheapest(tw); flakes -= c; tw.paid += c;
+      if(EASY){ const low = ["d","r","s"].filter(x => tw.up[x] < 2); if(low.length) low.forEach(x => tw.up[x] = 2); else { k = "d"; if(!open(tw, k)) k = cheapest(tw); tw.up[k] = 3; } } else tw.up[k]++;
+      tw.lv = looks(tw.up); tw.pop = .35; api.sfx("powerup", .5); burst(spot.x, spot.y, "#ffd34d", 16);
+      if(k && tw.up[k] >= 3){ const sp = SPECIAL[tw.def.id][k]; say(sp[0] + " " + sp[1], 2); api.sfx("victory", .4); burst(spot.x, spot.y, "#fff", 30, 280); shake = .25; } else pop(EASY ? "⬆️" : KINDS.find(x => x[0] === k)[1], spot.x, spot.y - 34, "#fff", 26);
+      if(isMax(tw)) sel = null; return true; };
+    /* the villain's own power: charges up with every beaten toy */
+    const POWER = { nebulax:["blast","☄️"], godzilla:["blast","💥"], lex:["freeze","🧊"], doom:["freeze","❄️"], joker:["slow","🤪"], warden:["slow","🕸️"], bowser:["push","🌊"], eggman:["push","💨"], plankton:["cash","💵"], shredder:["cash","💰"] }[key] || ["blast","☄️"];
+    let meter = sk.save && sk.save.pw || 0, waveT = 0, autoT = 0, stopped = false, magic = null, metKnight = false;
+    const usePower = api => { if(meter < 1){ api.sfx("wrong", .25); return; } meter = 0; magic = { t: 1.3 }; shake = .6; api.sfx("roar", .8); api.sfx(POWER[0] === "blast" ? "boom" : POWER[0] === "cash" ? "coin" : "whoosh", .9);
+      const all = foes.filter(f => !f.dead && f.x > -20 && f.x < LW + 20);
+      if(POWER[0] === "blast") all.forEach(f => { burst(f.x, f.y, "#ff8a3a", 14, 260); hurtFoe(f, 13 * HPK * TOUGH(wave), api, "power"); });
+      else if(POWER[0] === "freeze") all.forEach(f => { f.frz = 3.5; });
+      else if(POWER[0] === "slow") all.forEach(f => { f.cold = 8; f.coldK = .35; f.melt = 8; });
+      else if(POWER[0] === "push") all.forEach(f => { f.s = Math.max(FROM[f.road || 0], f.s - (FOES[f.k].boss ? 110 : 300)); });
+      else { const m = 70 + wave * 15; flakes += m; pop(`+${m} 💵`, LW/2, 200, "#ffd34d", 46); } };
+    const GO = { x: 690, w: 100 }, UP = { x: 330, w: 220 }, SELL = { x: 580, w: 96 }, HUD = [{ k:"fast", x: 352 }, { k:"auto", x: 428 }], UPS = KINDS.map(([k, e], i) => ({ k, e, x: 202 + i * 124, w: 118 }));
     const inBox = (p, b) => p.y > BAR && p.x > b.x && p.x < b.x + b.w;
-    window.__siege = { get s(){ return { flakes, wave, going, foes, sel, beaten, TOTAL, boss }; }, SPOTS, CARDS, WAVES, waveAt, LEN, build, upgrade, upCost, startWave, cardX, GO, UP, UPS, SELL, BAR, give: n => flakes += n };
+    window.__siege = { get s(){ return { flakes, wave, going, foes, sel, beaten, TOTAL, boss }; }, SPOTS, CARDS, WAVES, waveAt, LEN, build, upgrade, upCost, isMax, open, HUD, ROADS, get meter(){ return meter; }, set meter(v){ meter = v; }, usePower, POWER, startWave, cardX, GO, UP, UPS, SELL, BAR, give: n => flakes += n };
     /* the snowy field never changes, so it's painted once */
     const field = document.createElement("canvas"); field.width = LW; field.height = LH;
     { const c = field.getContext("2d"), g = c.createLinearGradient(0, 0, 0, BAR); g.addColorStop(0, "#c9def2"); g.addColorStop(1, "#eef6fd"); c.fillStyle = g; c.fillRect(0, 0, LW, LH);
       c.fillStyle = "#1d2d55"; c.fillRect(0, 0, LW, 50); c.fillStyle = "#c9def2"; for(let x = -10; x < LW + 30; x += 44){ c.beginPath(); c.arc(x, 56, 27, Math.PI, 0); c.fill(); } c.fillRect(0, 50, LW, 12);
       c.fillStyle = "rgba(120,160,200,.22)"; for(let i = 0; i < 60; i++){ c.beginPath(); c.ellipse((i * 137) % LW, 66 + (i * 71) % 300, 9 + i % 7, 3, 0, 0, 7); c.fill(); }
       c.lineCap = "round"; c.lineJoin = "round";
-      [["#8fa9c4", 50, 3], ["#b98f66", 42, 0], ["#cfa77c", 33, 0]].forEach(([col, w, dy]) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); PTS.forEach((p, i) => i ? c.lineTo(p[0], p[1] + dy) : c.moveTo(p[0], p[1] + dy)); c.stroke(); });
+      [["#8fa9c4", 50, 3], ["#b98f66", 42, 0], ["#cfa77c", 33, 0]].forEach(([col, w, dy]) => ROADS.forEach(PTS => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); PTS.forEach((p, i) => i ? c.lineTo(p[0], p[1] + dy) : c.moveTo(p[0], p[1] + dy)); c.stroke(); }));
       c.fillStyle = "rgba(255,255,255,.5)"; for(let i = 6; i < PTS.length; i += 11){ c.beginPath(); c.ellipse(PTS[i][0] + Math.sin(i) * 11, PTS[i][1] + Math.cos(i * 1.7) * 10, 4, 2.5, 0, 0, 7); c.fill(); }
-      [[28,170],[772,86],[776,232],[305,360],[560,360],[30,345]].forEach(([x, y], i) => emoji(c, "🌲", x, y - 6, i === 3 || i === 4 ? 24 : 36)); }
+      [[28,170],[772,86],[696,263],[305,360],[560,360],[30,345]].forEach(([x, y], i) => emoji(c, "🌲", x, y - 6, i === 3 || i === 4 ? 24 : 36)); }
     const drawTower = (ctx, d, lv, x, y, k, tw, t) => { ctx.save(); ctx.translate(x, y); ctx.scale(k, k); const kick = tw ? tw.kick : 0, ang = tw ? tw.ang : 0, trim = ["#8fb4d8", "#5fd3a5", "#ffc93a"][lv - 1];
       ctx.fillStyle = "rgba(30,50,90,.25)"; ctx.beginPath(); ctx.ellipse(0, 17, 23, 8, 0, 0, 7); ctx.fill();
       ctx.fillStyle = "#4a5f86"; rr(ctx, -18, 2, 36, 16, 6); ctx.fill(); ctx.fillStyle = trim; rr(ctx, -18, 0, 36, 7, 3); ctx.fill();
@@ -2600,14 +2633,17 @@ const GAMES = {
         ctx.fillStyle = "#ffe2c0"; ctx.beginPath(); ctx.arc(0, -22 - h, 13, 0, 7); ctx.fill(); ctx.fillStyle = "#2fae6a"; ctx.beginPath(); ctx.moveTo(-14, -28 - h); ctx.lineTo(-20, -48 - h); ctx.lineTo(0, -38 - h); ctx.lineTo(20, -48 - h); ctx.lineTo(14, -28 - h); ctx.fill(); ctx.fillStyle = "#ffd34d"; [-20, 20].forEach(x => { ctx.beginPath(); ctx.arc(x, -48 - h, 4, 0, 7); ctx.fill(); });
         ctx.fillStyle = "#1b1b1b"; [-5, 5].forEach(x => { ctx.beginPath(); ctx.arc(x, -24 - h, 2.2, 0, 7); ctx.fill(); }); ctx.strokeStyle = "#c22"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, -20 - h, 6, .2, Math.PI - .2); ctx.stroke();
         ctx.fillStyle = "#c8323c"; rr(ctx, -24, -16, 48, 40, 5); ctx.fill(); ctx.fillStyle = "#ffd34d"; ctx.fillRect(-24, -2, 48, 7); ctx.fillStyle = "#2f7ad0"; ctx.fillRect(-27, -20, 54, 7); }
-      else emoji(ctx, F.e, 0, 0, F.size);
+      else { emoji(ctx, F.e, 0, 0, F.size); if(F.badge && !(f.melt > 0)) emoji(ctx, F.badge, 9 * f.dir, 7, F.size * .62); }
+      if(f.burn > 0 && !f.dead) emoji(ctx, "🔥", Math.sin(t * 9) * 5, -F.size * .3, F.size * .5);
+      if(f.frz > 0 && !f.dead){ ctx.fillStyle = "rgba(150,220,255,.6)"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; const z = F.size * .62; rr(ctx, -z, -z, z * 2, z * 2, 8); ctx.fill(); ctx.stroke(); }
       if(f.slow < 1 && !f.dead && f.k !== "jack"){ ctx.fillStyle = "rgba(130,210,255,.38)"; ctx.beginPath(); ctx.arc(0, 0, F.size * .52, 0, 7); ctx.fill(); }
       ctx.restore(); ctx.globalAlpha = 1;
       if(f.hp < f.max && !f.dead && !F.boss){ const y = f.y - up - F.size * .5 - 9; ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(f.x - 16, y, 32, 5); ctx.fillStyle = "#ff5a3a"; ctx.fillRect(f.x - 15, y + 1, 30 * Math.max(0, f.hp) / f.max, 3); } };
     return {
       lives: true, wave: () => wave + 1,
       progress: () => winT > 2.2 ? 1 : Math.min(.99, ENDLESS ? (going ? beaten / count(wave) : 0) : beaten / TOTAL),
-      update(dt, inp, api){
+      update(dt, inp, api){ this.tick(dt, inp, api); if(TD.fast && going && !stopped) this.tick(dt, { taps: [] }, api); },
+      tick(dt, inp, api){
         frameT += dt; bannerT = Math.max(0, bannerT - dt); shake = Math.max(0, shake - dt); noCash = Math.max(0, noCash - dt);
         parts.forEach(p => { p.t -= dt; p.vy += 380 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }); parts = parts.filter(p => p.t > 0);
         pops.forEach(p => { p.t -= dt; p.y -= 34 * dt; }); pops = pops.filter(p => p.t > 0);
@@ -2615,8 +2651,11 @@ const GAMES = {
         SPOTS.forEach(s => { if(s.tw){ s.tw.pop = Math.max(0, s.tw.pop - dt); s.tw.kick = Math.max(0, s.tw.kick - dt); } });
         foes.forEach(f => { if(f.dead) f.dieT -= dt; }); foes = foes.filter(f => !f.dead || f.dieT > 0);
         if(winT){ winT += dt; if(Math.random() < .6) conf.push({ x: Math.random() * LW, y: -10, v: 120 + Math.random() * 120, r: 0, t: 3, c: `hsl(${Math.random()*360},90%,60%)` }); return; }
+        waveT += dt; if(magic){ magic.t -= dt; if(magic.t <= 0) magic = null; }
         inp.taps.forEach(p => {
+          if(p.y < 56){ const h = HUD.find(b => Math.abs(p.x - b.x) < 34); if(h){ TD[h.k] = !TD[h.k]; autoT = 1.2; api.sfx("popup", .5); } return; }
           if(p.y > BAR){
+            if(going && inBox(p, GO)){ if(waveT > 1.2) usePower(api); return; }
             if(!going && inBox(p, GO)){ if(built) startWave(api); else { api.sfx("wrong", .4); say("BUILD A TOWER! 🏰"); } return; }
             if(sel && !sel.tw){ const i = CARDS.findIndex((c, i) => Math.abs(p.x - cardX(i)) < CW / 2); if(i >= 0) build(sel, CARDS[i], api); }
             else if(sel){ const u = !EASY && UPS.find(b => inBox(p, b)); if(EASY && inBox(p, UP)) upgrade(sel, api); else if(u) upgrade(sel, api, u.k); else if(inBox(p, SELL)){ const m = sellFor(sel.tw); flakes += m; pop(`+${m} 💵`, sel.x, sel.y - 20); burst(sel.x, sel.y, "#cfe3f5", 14); sel.tw = null; built--; sel = null; api.sfx("coin", .5); } }
@@ -2624,53 +2663,72 @@ const GAMES = {
           let best = null, bd = 42; SPOTS.forEach(s => { const d = Math.hypot(s.x - p.x, s.y - p.y); if(d < bd){ bd = d; best = s; } });
           sel = best === sel ? null : best; if(best) api.sfx("blip", .5);
         });
-        if(!going){ if(!built && flakes < TOWERS[0].cost) flakes = TOWERS[0].cost; return; }
+        if(!going){ if(!built && flakes < TOWERS[0].cost) flakes = TOWERS[0].cost; if(TD.auto && built && wave > 0 && wave < NW && !sel){ autoT -= dt; if(autoT <= 0) startWave(api); } return; }
         /* toys arrive one by one */
-        if(queue.length){ qT -= dt; if(qT <= 0){ const { k } = queue.shift(), F = FOES[k], hp = F.hp * HPK * TOUGH(wave); const f = { k, s: 0, hp, max: hp, air: F.air, slow: 1, hurt: 0, ph: 0, ph0: Math.random() * 6, dir: 1, x: -40, y: 98 }; foes.push(f); if(queue.length) qT = queue[0].wait;
+        if(queue.length){ qT -= dt; if(qT <= 0){ const { k, road } = queue.shift(), F = FOES[k], hp = F.hp * HPK * TOUGH(wave); const f = { k, road, s: FROM[road], hp, max: hp, air: F.air, slow: 1, hurt: 0, ph: 0, ph0: Math.random() * 6, dir: road ? -1 : 1, x: road ? 840 : -40, y: road ? 208 : 98 }; foes.push(f); if(k === "knight" && !metKnight){ metKnight = true; say("🛡️ 👉 🔥 🍭", 2.6); } if(queue.length) qT = queue[0].wait;
             if(F.boss){ boss = f; f.act = 3.5; say(F.name + "!", 2.6); api.sfx("roar", 1); api.sfx("alarm", .5); api.music("boss2"); shake = .9; } } }
         foes.forEach(f => { if(!f.dead) f.slow = 1; });
-        SPOTS.forEach(s => { if(s.tw && s.tw.def.slow && !(s.tw.ice > 0)){ const R = s.tw.def.range[s.tw.up.r-1], k = s.tw.def.slow[s.tw.up.d-1], stay = s.tw.def.linger[s.tw.up.s-1]; foes.forEach(f => { if(!f.dead && Math.hypot(f.x - s.x, f.y - s.y) < R){ f.slow = Math.min(f.slow, k); if(stay && (!(f.cold > 0) || k <= f.coldK)){ f.cold = stay; f.coldK = k; } } }); } });
+        SPOTS.forEach(s => { if(s.tw && s.tw.def.slow && !(s.tw.ice > 0)){ const R = reachOf(s.tw), k = s.tw.def.slow[s.tw.up.d-1], stay = s.tw.def.linger[s.tw.up.s-1]; foes.forEach(f => { if(!f.dead && Math.hypot(f.x - s.x, f.y - s.y) < R){ f.slow = Math.min(f.slow, k); if(stay && (!(f.cold > 0) || k <= f.coldK)){ f.cold = stay; f.coldK = k; } } }); } });
         foes.forEach(f => { if(f.cold > 0){ f.cold -= dt; f.slow = Math.min(f.slow, f.coldK); } });   /* upgraded fans keep toys cold for a while */
         for(const f of foes){ if(f.dead) continue; f.hurt = Math.max(0, f.hurt - dt); let v = FOES[f.k].sp * SPK * f.slow;
+          if(f.melt > 0) f.melt -= dt;
+          if(f.burn > 0){ f.burn -= dt; f.tick = (f.tick || 0) - dt; if(f.tick <= 0){ f.tick = .5; burst(f.x, f.y - 10, "#ff8a2a", 3, 80); hurtFoe(f, f.burnD, api, "fire"); if(f.dead) continue; } }
+          if(f.frz > 0){ f.frz -= dt; v *= FOES[f.k].boss ? .4 : 0; }
           if(FOES[f.k].boss && f.x > 20){ f.act -= dt; f.hop = Math.max(0, (f.hop || 0) - dt); f.stomp = Math.max(0, (f.stomp || 0) - dt);
             if(f.k === "jack"){ if(f.act <= 0){ f.act = 5; f.hop = .7; api.sfx("jump", .7); } if(f.hop > 0){ v = 125 * SPK; if(f.hop - dt <= 0){ shake = .35; api.sfx("stomp", .7); burst(f.x, f.y + 10, "#fff", 14); } } }
             else if(f.k === "robot"){ if(!f.angry && f.hp < f.max / 2){ f.angry = true; f.act = 1.5; say("HE'S ANGRY! 😡"); api.sfx("roar", .9); shake = .6; } if(f.angry) v *= 1.3;
-              if(f.act <= 0){ f.act = f.angry ? 5.5 : 7; f.stomp = .5; shake = .5; api.sfx("stomp", 1); SPOTS.forEach(s => { if(s.tw && Math.hypot(s.x - f.x, s.y - f.y) < 125){ s.tw.ice = 2.2; burst(s.x, s.y, "#bfe9ff", 10); } }); if(f.angry && !EASY) spawn("mouse", api, f.s, .7); } }
+              if(f.act <= 0){ f.act = f.angry ? 5.5 : 7; f.stomp = .5; shake = .5; api.sfx("stomp", 1); SPOTS.forEach(s => { if(s.tw && Math.hypot(s.x - f.x, s.y - f.y) < 125){ s.tw.ice = 2.2; burst(s.x, s.y, "#bfe9ff", 10); } }); if(f.angry && !EASY) spawn("mouse", api, f.s, .7, f.road); } }
             else if(f.act <= 0){ f.act = 1.1; shake = Math.max(shake, .12); api.sfx("stomp", .35); } }
-          f.v = v;  f.s += v * dt; f.ph += v * dt * .16; const p = at(f.s); if(Math.abs(p.x - f.x) > .05) f.dir = p.x > f.x ? 1 : -1; f.x = p.x; f.y = p.y;
+          f.v = v;  f.s += v * dt; f.ph += v * dt * .16; const p = at(f.s, f.road); if(Math.abs(p.x - f.x) > .05) f.dir = p.x > f.x ? 1 : -1; f.x = p.x; f.y = p.y;
           if(f.s >= LEN){ shake = .4; burst(HOME.x, HOME.y, "#ff6a6a", 14);
             /* the boss bounces back to the start, so he always has to be beaten */
-            if(FOES[f.k].boss){ f.s = 0; f.x = -40; f.y = 98; say("HE'S COMING BACK!"); } else { f.dead = true; f.dieT = 0; if(!f.extra) beaten++; }
-            sk.hurt = (sk.hurt || 0) + 1; const out = api.die(); if(out) sk.failed = true; saveLocal(); if(out) return; } }
+            if(FOES[f.k].boss){ f.s = 0; f.road = 0; f.x = -40; f.y = 98; say("HE'S COMING BACK!"); } else { f.dead = true; f.dieT = 0; if(!f.extra) beaten++; }
+            sk.hurt = (sk.hurt || 0) + 1; const out = api.die(); if(out){ sk.failed = true; stopped = true; } saveLocal(); if(out) return; } }
         /* towers pick the toy that is closest to the loot */
-        SPOTS.forEach(s => { const tw = s.tw; if(!tw) return; if(tw.ice > 0){ tw.ice -= dt; return; } if(!tw.def.rate) return; const d = tw.def, D = tw.up.d - 1, R = tw.up.r - 1, V = tw.up.s - 1; tw.cool -= dt;
-          let tg = null; foes.forEach(f => { if(!f.dead && f.x > 0 && (d.air || !f.air) && Math.hypot(f.x - s.x, f.y - s.y) < d.range[R] && (!tg || f.s > tg.s)) tg = f; }); if(!tg) return;
-          tw.ang = Math.atan2(tg.y - s.y, tg.x - s.x); if(tw.cool > 0) return; tw.cool = d.rate[V]; tw.kick = .16;
-          if(d.id === "fire"){ const reach = d.range[R]; foes.filter(f => !f.dead && f.x > 0 && Math.hypot(f.x - s.x, f.y - s.y) < reach).forEach(f => hurtFoe(f, d.dmg[D], api));
-            shots.push({ fire: true, x: s.x, y: s.y, R: reach, t: 0, dur: .45 }); api.sfx("whoosh", .35); }
-          else if(d.id === "star"){ hurtFoe(tg, d.dmg[D], api); shots.push({ z: true, x: s.x, y: s.y - 24, tx: tg.x, ty: tg.y - (tg.air ? 20 : 6), t: 0, dur: .2 }); api.sfx("zap", .3); }
-          else if(d.id === "candy"){ const dur = .6, p = at(Math.min(LEN, tg.s + (tg.v || 0) * dur)); shots.push({ c: true, x: s.x, y: s.y - 20, tx: p.x, ty: p.y, t: 0, dur, dmg: d.dmg[D], R: d.splash[V] }); api.sfx("throw", .3); }
-          else { shots.push({ x: s.x, y: s.y - 5, tg, tx: tg.x, ty: tg.y, t: 0, dur: .2, dmg: d.dmg[D], r: 5 + D * 2 }); if(Math.random() < .5) api.sfx("pew", .18); } });
+        const near = (x, y, r, not) => foes.filter(f => !f.dead && f.x > 0 && f.x < LW && !(not || []).includes(f) && Math.hypot(f.x - x, f.y - y) < r);
+        SPOTS.forEach(s => { const tw = s.tw; if(!tw) return; if(tw.ice > 0){ tw.ice -= dt; return; }
+          const d = tw.def, D = tw.up.d - 1, V = tw.up.s - 1, R = reachOf(tw), top = k => tw.up[k] >= 3, dmg = d.dmg && d.dmg[D];
+          if(d.id === "fan"){ const inside = near(s.x, s.y, R); if(!inside.length) return;
+            if(top("r")){ tw.snowT = (tw.snowT || 0) - dt; if(tw.snowT <= 0){ tw.snowT = .5; inside.forEach(f => hurtFoe(f, 1.7, api, "snow")); burst(s.x + (Math.random()-.5) * R, s.y + (Math.random()-.5) * R, "#fff", 8, 120); } }
+            if(top("d") || top("s")){ tw.act = (tw.act == null ? 1 : tw.act) - dt; if(tw.act <= 0){ tw.act = 4; parts.push({ ring: R, x: s.x, y: s.y, vx: 0, vy: 0, t: .3, col: "120,210,255" });
+              if(top("d")){ api.sfx("clink", .5); inside.forEach(f => { f.frz = 1.2; }); } else { api.sfx("whoosh", .6); inside.forEach(f => { f.s = Math.max(FROM[f.road || 0], f.s - (FOES[f.k].boss ? 18 : 75)); burst(f.x, f.y, "#d8f5ff", 5, 160); }); } } }
+            return; }
+          tw.cool -= dt; const air = d.air || (d.id === "candy" && top("r"));
+          let list = near(s.x, s.y, R).filter(f => air || !f.air).sort((a, b) => b.s - a.s), tg = list[0], far = null;
+          if(d.id === "fire" && top("r")){ far = near(s.x, s.y, 330).sort((a, b) => b.s - a.s)[0]; }
+          if(!tg && !far) return; const aim = tg || far;
+          tw.ang = Math.atan2(aim.y - s.y, aim.x - s.x); if(tw.cool > 0) return; tw.cool = d.rate[V]; tw.kick = .16;
+          if(d.id === "fire"){ list.forEach(f => { if(top("s")) f.melt = 3; if(top("d")){ f.burn = 3; f.burnD = dmg * .3; } hurtFoe(f, dmg, api, "fire"); });
+            if(tg) shots.push({ fire: true, x: s.x, y: s.y, R, t: 0, dur: .45 }); if(far) shots.push({ ball: "☄️", x: s.x, y: s.y - 10, tg: far, tx: far.x, ty: far.y, t: 0, dur: .35, dmg: dmg * 1.3, big: 40, by: "fire" }); api.sfx("whoosh", .35); }
+          else if(d.id === "star"){ const hit = (f, m) => hurtFoe(f, m * (top("d") && FOES[f.k].boss ? 2.2 : 1), api, top("d") ? "pierce" : "star");
+            const bolt = (x, y, f) => shots.push({ z: true, x, y, tx: f.x, ty: f.y - (f.air ? 20 : 6), t: 0, dur: .2 }); bolt(s.x, s.y - 24, tg); const seen = [tg]; let last = tg;
+            if(top("s")) for(let i = 0; i < 3; i++){ const nx = near(last.x, last.y, 130, seen)[0]; if(!nx) break; bolt(last.x, last.y - 6, nx); seen.push(nx); last = nx; }
+            seen.forEach((f, i) => hit(f, dmg * (i ? .6 : 1))); api.sfx("zap", .3); }
+          else if(d.id === "candy"){ const dur = .6, p = at(Math.min(LEN, tg.s + (tg.v || 0) * dur), tg.road); shots.push({ c: true, x: s.x, y: s.y - 20, tx: p.x, ty: p.y, t: 0, dur, dmg, R: d.splash[V], air, sticky: top("s"), split: top("d") }); api.sfx("throw", .3); }
+          else { list.slice(0, top("s") ? 3 : 1).forEach(f => shots.push({ x: s.x, y: s.y - 5, tg: f, tx: f.x, ty: f.y, t: 0, dur: .2, dmg, r: top("d") ? 13 : 5 + D * 2, big: top("d") ? 46 : 0, hops: top("r") ? 2 : 0, by: "snow" })); if(Math.random() < .5) api.sfx("pew", .18); } });
         shots.forEach(b => { b.t += dt; if(b.tg){ b.tx = b.tg.x; b.ty = b.tg.y - (b.tg.air ? 20 : 6); } if(b.t < b.dur || b.z || b.fire) return;
-          if(b.c){ foes.forEach(f => { if(!f.dead && !f.air && Math.hypot(f.x - b.tx, f.y - b.ty) < b.R) hurtFoe(f, b.dmg, api); }); burst(b.tx, b.ty, "#ff7ab0", 12); parts.push({ ring: b.R, x: b.tx, y: b.ty, vx: 0, vy: 0, t: .3 }); api.sfx("crunch", .3); }
-          else { hurtFoe(b.tg, b.dmg, api); burst(b.tx, b.ty, "#fff", 4, 90); } });
+          if(b.c){ near(b.tx, b.ty, b.R).forEach(f => { if(f.air && !b.air) return; if(b.sticky){ f.cold = 2; f.coldK = .45; } hurtFoe(f, b.dmg, api, "candy"); }); burst(b.tx, b.ty, b.sticky ? "#ffc23a" : "#ff7ab0", b.mini ? 6 : 12); parts.push({ ring: b.R, x: b.tx, y: b.ty, vx: 0, vy: 0, t: .3 }); api.sfx("crunch", b.mini ? .15 : .3);
+            if(b.split) for(let i = 0; i < 4; i++){ const an = i * Math.PI / 2 + .8; shots.push({ c: true, mini: true, x: b.tx, y: b.ty, tx: b.tx + Math.cos(an) * 48, ty: b.ty + Math.sin(an) * 38, t: 0, dur: .3, dmg: b.dmg * .45, R: 36, air: b.air }); } }
+          else { const was = b.tg; if(b.big){ near(b.tx, b.ty, b.big).forEach(f => hurtFoe(f, b.dmg, api, b.by)); parts.push({ ring: b.big, x: b.tx, y: b.ty, vx: 0, vy: 0, t: .3, col: b.ball ? "255,120,40" : "160,210,255" }); } else hurtFoe(was, b.dmg, api, b.by); burst(b.tx, b.ty, b.ball ? "#ff8a2a" : "#fff", 4, 90);
+            if(b.hops){ const nx = near(b.tx, b.ty, 120, [was])[0]; if(nx) shots.push({ x: b.tx, y: b.ty, tg: nx, tx: nx.x, ty: nx.y, t: 0, dur: .16, dmg: b.dmg * .8, r: b.r, hops: b.hops - 1, by: b.by }); } } });
         shots = shots.filter(b => b.t < b.dur);
         if(!queue.length && !foes.some(f => !f.dead)){ going = false; shots = []; wave++;
           if(ENDLESS) setBest("siege", wave);
           if(wave >= NW){ winT = .001; sel = null; say("THE SNOWGLOBE IS SAFE! 🏆", 2.1); api.sfx("victory", .9); }
-          else { const b = 35 + wave * 10; flakes += b; say("WAVE CLEAR!"); save(); pop(`+${b} 💵`, 67, BAR - 8, "#bfe9ff", 28); api.sfx("correct", .6); } }
+          else { const b = 35 + wave * 10; flakes += b; say("WAVE CLEAR!"); autoT = 2.6; if(sideEvery(wave) && !sideEvery(wave - 1)){ say("⚠️ THEY COME FROM THE RIGHT TOO! 👉", 4.5); autoT = 6; api.sfx("alarm", .8); shake = .4; } save(); pop(`+${b} 💵`, 67, BAR - 8, "#bfe9ff", 28); api.sfx("correct", .6); } }
       },
       draw(ctx, t){
         ctx.save(); if(shake) ctx.translate((Math.random()-.5) * 8, (Math.random()-.5) * 5); ctx.drawImage(field, 0, 0);
         /* the loot, guarded by the boss */
         const hx = HOME.x, hy = HOME.y; ctx.fillStyle = "rgba(255,210,80,.35)"; ctx.beginPath(); ctx.arc(hx, hy, 42 + Math.sin(t * 3) * 3, 0, 7); ctx.fill(); { const up = winT ? Math.abs(Math.sin(t * 7)) * 18 : 0; drawHead(ctx, key, hx, hy - 22 - up, 23); drawGlobe(ctx, hx, hy + 15 - up, 19, t);
           /* his hands around it */ ctx.fillStyle = vByKey(key).hex; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; [-1, 1].forEach(d => { ctx.beginPath(); ctx.arc(hx + d * 19, hy + 20 - up, 7, 0, 7); ctx.fill(); ctx.stroke(); }); }
-        if(sel){ const d = sel.tw && sel.tw.def, R = d ? d.range[sel.tw.up.r-1] : 0; if(R){ ctx.fillStyle = "rgba(60,140,255,.13)"; ctx.strokeStyle = "rgba(40,110,230,.6)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sel.x, sel.y, R, 0, 7); ctx.fill(); ctx.stroke(); } }
+        if(sel){ const d = sel.tw && sel.tw.def, R = d ? reachOf(sel.tw) : 0; if(R){ ctx.fillStyle = "rgba(60,140,255,.13)"; ctx.strokeStyle = "rgba(40,110,230,.6)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sel.x, sel.y, R, 0, 7); ctx.fill(); ctx.stroke(); } }
         SPOTS.forEach((s, i) => { const on = s === sel, gl = .5 + .5 * Math.sin(t * 4 + i);
           if(!s.tw){ ctx.fillStyle = on ? "#ffd34d" : `rgba(255,255,255,${.65 + gl * .3})`; ctx.strokeStyle = on ? "#b07a00" : `rgba(47,122,208,${.5 + gl * .5})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(s.x, s.y + 6, 25, 19, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = on ? "#7a5200" : "#2f7ad0"; ctx.fillRect(s.x - 9, s.y + 4, 18, 5); ctx.fillRect(s.x - 2.5, s.y - 3, 5, 18); }
           else { if(on){ ctx.strokeStyle = "#ffb400"; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(s.x, s.y + 10, 28, 17, 0, 0, 7); ctx.stroke(); }
-            if(s.tw.def.slow && going){ ctx.strokeStyle = `rgba(110,200,255,${.5 * (1 - (t % 1))})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(s.x, s.y, s.tw.def.range[s.tw.up.r-1] * (t % 1), 0, 7); ctx.stroke(); }
+            if(s.tw.def.slow && going){ ctx.strokeStyle = `rgba(110,200,255,${.5 * (1 - (t % 1))})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(s.x, s.y, reachOf(s.tw) * (t % 1), 0, 7); ctx.stroke(); }
             drawTower(ctx, s.tw.def, s.tw.lv, s.x, s.y, 1 + (s.tw.lv - 1) * .1 + s.tw.pop, s.tw, t); if(s.tw.ice > 0 && going){ ctx.fillStyle = "rgba(150,220,255,.6)"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; rr(ctx, s.x - 26, s.y - 34, 52, 56, 10); ctx.fill(); ctx.stroke(); }
+            { const top = ["d","r","s"].find(k => s.tw.up[k] >= 3); if(top) emoji(ctx, SPECIAL[s.tw.def.id][top][0], s.x + 21, s.y + 9, 17); }
             if(!going && !winT && !isMax(s.tw) && flakes >= upCost(s.tw) && !on) emoji(ctx, "⬆️", s.x + 22, s.y - 20 + Math.sin(t * 5) * 3, 17); } });
         foes.slice().sort((a, b) => a.y - b.y).forEach(f => drawFoe(ctx, f, t));
         shots.forEach(b => { if(b.fire){ const k = Math.min(1, b.t / b.dur), r = b.R * (.25 + .75 * k), g = ctx.createRadialGradient(b.x, b.y, r * .35, b.x, b.y, r);
@@ -2678,9 +2736,18 @@ const GAMES = {
             ctx.globalAlpha = 1 - k * .8; for(let i = 0; i < 12; i++){ const an = i * Math.PI / 6 + k * .7; emoji(ctx, "🔥", b.x + Math.cos(an) * r * .92, b.y + Math.sin(an) * r * .92, 24 - k * 6); } ctx.globalAlpha = 1; return; }
           const k = Math.min(1, b.t / b.dur), x = b.x + (b.tx - b.x) * k, y = b.y + (b.ty - b.y) * k;
           if(b.z){ ctx.strokeStyle = `rgba(255,205,40,${1 - k})`; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(b.x, b.y); for(let i = 1; i < 5; i++) ctx.lineTo(b.x + (b.tx - b.x) * i / 5 + Math.sin(i * 9 + b.x) * 9, b.y + (b.ty - b.y) * i / 5 + Math.cos(i * 7) * 9); ctx.lineTo(b.tx, b.ty); ctx.stroke(); ctx.strokeStyle = `rgba(255,255,255,${1 - k})`; ctx.lineWidth = 3; ctx.stroke(); }
-          else if(b.c) emoji(ctx, "🍬", x, y - Math.sin(k * Math.PI) * 60, 22);
+          else if(b.c) emoji(ctx, "🍬", x, y - Math.sin(k * Math.PI) * (b.mini ? 24 : 60), b.mini ? 15 : 22);
+          else if(b.ball) emoji(ctx, b.ball, x, y, 26);
           else { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#7fa8d8"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, b.r, 0, 7); ctx.fill(); ctx.stroke(); } });
-        parts.forEach(p => { if(p.ring){ ctx.strokeStyle = `rgba(255,90,150,${p.t * 3})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(p.x, p.y, p.ring * (1 - p.t), 0, 7); ctx.stroke(); return; } ctx.globalAlpha = Math.min(1, p.t * 3); ctx.fillStyle = p.col; ctx.fillRect(p.x - p.s/2, p.y - p.s/2, p.s, p.s); }); ctx.globalAlpha = 1;
+        parts.forEach(p => { if(p.ring){ ctx.strokeStyle = `rgba(${p.col || "255,90,150"},${p.t * 3})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(p.x, p.y, p.ring * (1 - p.t), 0, 7); ctx.stroke(); return; } ctx.globalAlpha = Math.min(1, p.t * 3); ctx.fillStyle = p.col; ctx.fillRect(p.x - p.s/2, p.y - p.s/2, p.s, p.s); }); ctx.globalAlpha = 1;
+        /* a warning at the second way in */
+        if(sideEvery(wave) && !winT && wave < NW && (!going || waveT < 5)){ const k = .5 + .5 * Math.sin(t * 7), g = ctx.createRadialGradient(LW, 208, 5, LW, 208, 95);
+          g.addColorStop(0, `rgba(255,40,40,${.35 + k * .45})`); g.addColorStop(1, "rgba(255,40,40,0)"); ctx.fillStyle = g; ctx.fillRect(LW - 95, 112, 95, 192);
+          /* arrows running in along the road */
+          for(let i = 0; i < 4; i++){ const x = LW - 8 - ((t * 45 + i * 34) % 136); ctx.globalAlpha = Math.min(1, (x - (LW - 144)) / 40); ctx.fillStyle = "#ff3030"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5; ctx.lineJoin = "round"; ctx.beginPath(); ctx.moveTo(x - 14, 208); ctx.lineTo(x + 6, 195); ctx.lineTo(x + 6, 221); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+          ctx.globalAlpha = 1; emoji(ctx, "⚠️", LW - 28, 176 - k * 4, 30 + k * 8); }
+        if(magic){ const k = 1 - magic.t / 1.3; ctx.fillStyle = POWER[0] === "freeze" ? `rgba(150,220,255,${.45 * (1 - k)})` : POWER[0] === "slow" ? `rgba(120,220,90,${.35 * (1 - k)})` : `rgba(255,190,60,${.4 * (1 - k)})`; ctx.fillRect(0, 50, LW, BAR - 50);
+          for(let i = 0; i < 16; i++){ const fx = POWER[0] === "push" ? LW * 1.1 - k * LW * 1.3 + (i * 61) % 160 : (i * 137) % LW, fy = POWER[0] === "push" ? 70 + (i * 71) % 290 : 50 + ((i * 47) % 120) + k * 300; emoji(ctx, POWER[1], fx, fy, 38); } }
         ctx.restore();
         /* the tray: snowflakes on the left, choices in the middle, GO on the right */
         const word = (s, x, y, size, col, al) => { ctx.textBaseline = "middle"; ctx.textAlign = al || "center"; ctx.font = `bold ${size}px Nunito, sans-serif`; ctx.fillStyle = col; ctx.fillText(s, x, y); };
@@ -2689,16 +2756,22 @@ const GAMES = {
         if(sel && !sel.tw) CARDS.forEach((c, i) => { const x = cardX(i), ok = flakes >= c.cost; box(x - CW/2, CW, ok ? "#35508a" : "#222c45", ok ? "#8fb4ff" : null); ctx.globalAlpha = ok ? 1 : .45; drawTower(ctx, c, 1, x - 28, BAR + 41, .95, null, t); word(`💵${c.cost}`, x + 24, BAR + 26, 18, "#ffd34d");
             /* little pictures of what it does */ emoji(ctx, c.id === "snow" ? "👍" : c.id === "candy" ? "💥" : c.id === "fan" ? "❄️" : c.id === "fire" ? "🔄" : "🎯", x + 12, BAR + 53, 19); if(!EASY && c.air) emoji(ctx, "🎈", x + 38, BAR + 53, 19); ctx.globalAlpha = 1; });
         else if(sel && !EASY){ const tw = sel.tw; box(136, 60, "rgba(255,255,255,.1)"); drawTower(ctx, tw.def, tw.lv, 166, BAR + 42, .95, null, t);
-          UPS.forEach(b => { const n = tw.up[b.k], full = n >= 3, c = upCost(tw, b.k), ok = !full && flakes >= c; box(b.x, b.w, ok ? "#2a9a5a" : full ? "#5a4a1a" : "#222c45", ok ? "#8af0b8" : full ? "#ffd34d" : null);
-            ctx.globalAlpha = ok || full ? 1 : .55; emoji(ctx, tw.def.slow && b.k === "d" ? "❄️" : tw.def.slow && b.k === "s" ? "⏳" : b.e, b.x + 28, BAR + 30, 30); word(full ? "MAX" : c, b.x + 80, BAR + 30, 22, full ? "#ffd34d" : "#fff"); ctx.globalAlpha = 1;
+          UPS.forEach(b => { const n = tw.up[b.k], full = n >= 3, can = open(tw, b.k), locked = !can && !full, c = upCost(tw, b.k), ok = can && flakes >= c, sp = SPECIAL[tw.def.id][b.k][0]; box(b.x, b.w, ok ? (n === 2 ? "#8a3ad0" : "#2a9a5a") : full ? "#5a4a1a" : "#222c45", ok ? (n === 2 ? "#ffd34d" : "#8af0b8") : full ? "#ffd34d" : null);
+            ctx.globalAlpha = ok || full ? 1 : .5; emoji(ctx, n >= 2 ? sp : tw.def.slow && b.k === "d" ? "❄️" : tw.def.slow && b.k === "s" ? "⏳" : b.e, b.x + 28, BAR + 30, 30); if(locked) emoji(ctx, "🔒", b.x + 80, BAR + 30, 24); else word(full ? "MAX" : c, b.x + 80, BAR + 30, 22, full ? "#ffd34d" : "#fff"); ctx.globalAlpha = 1;
             for(let i = 0; i < 3; i++){ ctx.fillStyle = i < n ? "#ffd34d" : "rgba(255,255,255,.25)"; ctx.beginPath(); ctx.arc(b.x + b.w/2 + (i - 1) * 20, BAR + 58, 5.5, 0, 7); ctx.fill(); } });
           box(SELL.x, SELL.w, "#7a3a4a"); emoji(ctx, "♻️", SELL.x + 24, BAR + 38, 24); word(`+${sellFor(tw)}`, SELL.x + 65, BAR + 39, 19, "#fff"); }
         else if(sel){ const tw = sel.tw, max = isMax(tw), c = upCost(tw), ok = !max && flakes >= c; box(136, 180, "rgba(255,255,255,.1)"); drawTower(ctx, tw.def, tw.lv, 172, BAR + 42, 1, null, t); for(let i = 0; i < 3; i++){ ctx.globalAlpha = i < tw.lv ? 1 : .25; emoji(ctx, "⭐", 218 + i * 32, BAR + 39, 26); } ctx.globalAlpha = 1;
           box(UP.x, UP.w, ok ? "#2a9a5a" : "#222c45", ok ? "#8af0b8" : null); if(max) word("MAX!", UP.x + UP.w/2, BAR + 39, 28, "#ffd34d"); else { ctx.globalAlpha = ok ? 1 : .5; emoji(ctx, "⬆️", UP.x + 50, BAR + 38, 36); word(`💵${c}`, UP.x + 138, BAR + 39, 28, "#fff"); ctx.globalAlpha = 1; }
           box(SELL.x, SELL.w, "#7a3a4a"); emoji(ctx, "♻️", SELL.x + 26, BAR + 38, 26); word(`+${sellFor(tw)}`, SELL.x + 74, BAR + 39, 22, "#fff"); }
-        else if(!going && wave < NW){ /* who comes next */ const w = waveAt(wave); box(136, 540, "rgba(255,255,255,.07)"); const step = Math.min(120, 500 / w.length), x0 = 406 - (w.length - 1) * step / 2; w.forEach(([k, n], i) => { const x = x0 + i * step; if(FOES[k].boss){ ctx.save(); ctx.translate(x, BAR + 52); const z = 50 / FOES[k].size; ctx.scale(z, z); drawFoe(ctx, { k, x:0, y:k === "king" ? 26 : 12, hp:1, max:1, slow:1, hurt:0, ph:0, ph0:0, dir:1 }, t); ctx.restore(); } else { emoji(ctx, FOES[k].e, x - 20, BAR + 38, 32); word("×" + n, x + 22, BAR + 39, 22, "#fff"); } }); }
+        else if(!going && wave < NW){ /* who comes next */ const w = waveAt(wave); box(136, 540, "rgba(255,255,255,.07)"); const step = Math.min(120, 500 / w.length), x0 = 406 - (w.length - 1) * step / 2; w.forEach(([k, n], i) => { const x = x0 + i * step; if(FOES[k].boss){ ctx.save(); ctx.translate(x, BAR + 52); const z = 50 / FOES[k].size; ctx.scale(z, z); drawFoe(ctx, { k, x:0, y:k === "king" ? 26 : 12, hp:1, max:1, slow:1, hurt:0, ph:0, ph0:0, dir:1 }, t); ctx.restore(); } else { emoji(ctx, FOES[k].e, x - 20, BAR + 38, 32); if(FOES[k].badge) emoji(ctx, FOES[k].badge, x - 10, BAR + 48, 20); word("×" + n, x + 22, BAR + 39, 22, "#fff"); } }); }
         if(!going && wave < NW){ const k = built ? .5 + .5 * Math.sin(t * 5) : 0; box(GO.x, GO.w, built ? `rgb(${40 + k * 30},${170 + k * 40},90)` : "#3a4460", built ? "#fff" : null); ctx.textBaseline = "middle"; ctx.textAlign = "center"; ctx.font = '36px "Luckiest Guy", sans-serif'; ctx.fillStyle = built ? "#fff" : "#8a94b0"; ctx.fillText("GO!", GO.x + GO.w/2, BAR + 42); }
-        else if(going){ box(GO.x, GO.w, "rgba(255,255,255,.1)"); emoji(ctx, "🧸", GO.x + 30, BAR + 38, 26); word(queue.length + foes.filter(f => !f.dead).length, GO.x + 68, BAR + 39, 28, "#fff"); }
+        else if(going){ if(!sel){ box(576, 104, "rgba(255,255,255,.08)"); emoji(ctx, "🧸", 604, BAR + 38, 24); word(queue.length + foes.filter(f => !f.dead).length, 646, BAR + 39, 26, "#fff"); }
+          const full = meter >= 1, k = full ? .5 + .5 * Math.sin(t * 8) : 0; box(GO.x, GO.w, "#2a2050"); ctx.save(); rr(ctx, GO.x, BAR + 6, GO.w, 64, 12); ctx.clip(); ctx.fillStyle = full ? `rgb(${200 + k * 55},${120 + k * 60},20)` : "#6a3ad0"; ctx.fillRect(GO.x, BAR + 70 - 64 * meter, GO.w, 64 * meter); ctx.restore();
+          ctx.strokeStyle = full ? "#fff" : "rgba(255,255,255,.3)"; ctx.lineWidth = full ? 4 : 2; rr(ctx, GO.x, BAR + 6, GO.w, 64, 12); ctx.stroke(); ctx.globalAlpha = full ? 1 : .55; emoji(ctx, POWER[1], GO.x + GO.w/2, BAR + 39, full ? 42 + k * 6 : 34); ctx.globalAlpha = 1; }
+        /* fast forward and auto-play, up where the coins used to be */
+        HUD.forEach(b => { const on = TD[b.k]; ctx.fillStyle = on ? "#37b34a" : "rgba(255,255,255,.16)"; rr(ctx, b.x - 32, 6, 64, 38, 12); ctx.fill(); if(on){ ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.stroke(); } ctx.fillStyle = "#fff"; ctx.strokeStyle = "#fff";
+          if(b.k === "fast") [-13, 2].forEach(o => { ctx.beginPath(); ctx.moveTo(b.x + o, 15); ctx.lineTo(b.x + o + 14, 25); ctx.lineTo(b.x + o, 35); ctx.fill(); });
+          else { ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(b.x, 25, 11, .5, 5.4); ctx.stroke(); ctx.beginPath(); ctx.moveTo(b.x + 14, 11); ctx.lineTo(b.x + 14, 24); ctx.lineTo(b.x + 3, 18); ctx.fill(); } });
         /* one flag per wave */
         if(ENDLESS){ emoji(ctx, "🌊", LW - 208, 25, 22); word(wave + 1, LW - 172, 26, 24, "#fff"); emoji(ctx, "🏆", LW - 92, 25, 20); word(bestWave(), LW - 54, 26, 22, "#ffd34d"); }
         else for(let i = 0; i < WAVES.length; i++){ const x = LW - 30 - (WAVES.length - 1 - i) * 34; ctx.fillStyle = i < wave ? "#5fd33a" : i === wave ? "#ffd34d" : "rgba(255,255,255,.25)"; ctx.beginPath(); ctx.arc(x, 25, i === wave ? 14 : 11, 0, 7); ctx.fill(); word(i < wave ? "✓" : i + 1, x, 26, 15, i > wave ? "#fff" : "#14203c"); }
@@ -2707,7 +2780,7 @@ const GAMES = {
         const nudge = Math.sin(t * 6) * 5; if(!built && !sel) emoji(ctx, "👇", SPOTS[2].x, SPOTS[2].y - 34 + nudge, 34); else if(!built && sel) emoji(ctx, "👇", cardX(0), BAR - 16 + nudge, 34); else if(!going && wave === 0 && !sel) emoji(ctx, "👇", GO.x + GO.w/2, BAR - 18 + nudge, 34);
         pops.forEach(p => { ctx.globalAlpha = Math.min(1, p.t * 2); ctx.font = `${p.size}px "Luckiest Guy", sans-serif`; ctx.textAlign = "center"; ctx.lineJoin = "round"; ctx.lineWidth = 5; ctx.strokeStyle = "rgba(0,0,0,.75)"; ctx.strokeText(p.txt, p.x, p.y); ctx.fillStyle = p.col; ctx.fillText(p.txt, p.x, p.y); }); ctx.globalAlpha = 1;
         conf.forEach(p => { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.fillRect(-5, -3, 10, 6); ctx.restore(); });
-        if(bannerT > 0){ ctx.globalAlpha = Math.min(1, bannerT * 2); ctx.font = '44px "Luckiest Guy", sans-serif'; ctx.textAlign = "center"; ctx.lineJoin = "round"; ctx.lineWidth = 9; ctx.strokeStyle = "#14203c"; ctx.strokeText(banner, LW/2, 208); ctx.fillStyle = "#ffd34d"; ctx.fillText(banner, LW/2, 208); ctx.globalAlpha = 1; }
+        if(bannerT > 0){ ctx.globalAlpha = Math.min(1, bannerT * 2); ctx.font = '44px "Luckiest Guy", sans-serif'; { const w = ctx.measureText(banner).width; if(w > LW - 60) ctx.font = `${Math.floor(44 * (LW - 60) / w)}px "Luckiest Guy", sans-serif`; } ctx.textAlign = "center"; ctx.lineJoin = "round"; ctx.lineWidth = 9; ctx.strokeStyle = "#14203c"; ctx.strokeText(banner, LW/2, 208); ctx.fillStyle = "#ffd34d"; ctx.fillText(banner, LW/2, 208); ctx.globalAlpha = 1; }
         ctx.textBaseline = "alphabetic";
       }
     };
