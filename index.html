@@ -1,3 +1,4 @@
+<meta charset="utf-8">
 <title>The Snowglobe Heist</title>
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
@@ -527,6 +528,57 @@ body.kidmode .wrap{max-width:none;padding-block:8px;height:100dvh;height:calc(10
 textarea{font:inherit;width:100%;background:var(--night);color:var(--snow);border:1px solid var(--line);border-radius:12px;padding:10px;min-height:52px}
 .status-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--mint);margin-right:6px}
 .status-dot.off{background:var(--holly)}
+/* phone held sideways: the bar on top becomes a slim strip on the left, so the game gets the full height */
+@media (max-height:520px) and (min-aspect-ratio:13/10){
+  .wrap{padding-left:max(8px, env(safe-area-inset-left,0px));padding-right:max(8px, env(safe-area-inset-right,0px));max-width:none}
+  body.kidmode{margin-block:0}
+  body.kidmode .wrap{padding-block:5px}
+  .kid{flex-direction:row;gap:8px;--avail:calc(100dvh - 14px)}
+  .kid>.kbar{flex-direction:column;width:50px;height:100%;gap:5px;justify-content:flex-start}
+  .kid>.kbar .ktitle{display:none}
+  .kid>.kbar .boss-face.kface{width:48px;height:48px;font-size:1.6rem}
+  .kid>.kbar .boss-face.kface .waves{display:none}
+  .kid>.kbar .kbtns{flex-direction:column;flex:1;min-height:0;gap:5px}
+  .kid>.kbar .kbtns button{width:48px;height:auto;flex:1 1 0;min-height:30px;max-height:52px;font-size:1.35rem;border-radius:13px}
+  .kid>.kbar .kcoin{position:fixed;z-index:6;top:8px;right:max(10px, env(safe-area-inset-right,0px));padding:3px 10px;font-size:1.05rem}
+  .kid:has(.lvl)>.kbar .kcoin{visibility:hidden}
+  .kid>.kmain{min-width:0;height:100%}
+  .kid .lvl{gap:4px}
+  .kid .lvl-bar{height:5px;flex:none}
+  .lvl canvas{border-radius:10px}
+  .kid .hmap{width:min(100%, calc((var(--avail) - 74px) * 2.326));margin-top:0;flex:none}
+  .kid .hmap~.gobtn{margin:0;padding-block:4px;flex:none;max-height:66px}
+  .kid .simon{width:min(100%, calc(var(--avail) - 110px))}
+  .bosscard{min-height:0;padding:10px 8px}
+  .fin-stage{min-height:0;height:100%;padding-top:min(26vh,110px)}
+  .fin-stage{padding-top:min(25vh,100px)}
+  .fin-boss{width:min(22vh,88px);height:min(22vh,88px);top:calc(-1 * min(22vh,88px) - 2px)}
+  .fin-hands{font-size:1.5rem;bottom:-14px}
+  .tglobe{--s:min(78vw,52vh)}
+  .kid .kmain:has(.newsong){gap:4px;justify-content:safe center}
+  .kid .kmain:has(.newsong) .tglobe{--s:32vh}
+  .kid .kmain:has(.newsong) p{font-size:1.05rem!important}
+  .kid .kmain:has(.newsong) .win{display:none}
+  .newsong{margin:2px auto;padding:4px 16px}
+  .newsong .vinyl{width:52px;height:52px}.newsong .vlabel{width:28px;height:28px}.newsong .ns-title{font-size:1.3rem}
+  .newsong .winplay{width:58px!important;height:58px!important;font-size:1.4rem!important;line-height:1!important;padding:0!important;display:flex!important;align-items:center;justify-content:center}
+  .kid .kmain:has(.newsong) .btn,.kid .kmain:has(.newsong) .btn-gold{padding:7px 20px;font-size:1rem}
+  .ov{padding-top:calc(env(safe-area-inset-top,0px) + 8px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 8px)}
+  .ov .btn,.ov .btn-ghost,.ov .diffbtn{padding-block:4px}.ov .stack,.ov-in:not(.shop2){gap:7px!important}.ov h2{font-size:1.4rem}
+  .ov-in.shop2{gap:6px}.s2head .shopwho button{width:34px;height:34px}.s2head .kcoin{font-size:1.1rem;padding:3px 12px}.s2done{width:44px;height:44px;font-size:1.4rem}
+  .s2tabs button{font-size:1.3rem;padding:2px}.s2right{gap:6px}.hats.s2grid{gap:5px}
+  .s2grid button{padding:1px;gap:0;border-radius:12px}.s2grid .hprev{width:min(80%,60px);max-height:62%}.s2grid button .hp{font-size:.78rem;line-height:1.1;white-space:nowrap}
+}
+/* phone held upright: the game wants to be wide */
+.turnme{display:none}
+@media (max-width:520px) and (orientation:portrait){
+  .kid>.kbar{gap:6px}.kid>.kbar .ktitle{display:none}.kid>.kbar .boss-face.kface{width:52px;height:52px;font-size:1.6rem;margin-right:auto}.kid>.kbar .boss-face.kface .waves{display:none}
+  .kid>.kbar .kcoin{font-size:1rem;padding:4px 9px}.kid>.kbar .kbtns{gap:4px}.kid>.kbar .kbtns button{width:42px;height:46px;font-size:1.25rem;border-radius:13px}
+  .kid .kmain:has(.newsong){justify-content:safe center}
+  .kid:has(.lvl) .turnme{display:flex;align-items:center;justify-content:center;gap:12px;flex:none;padding:10px;font-size:2.6rem;color:var(--gold);pointer-events:none}
+  .turnme i{display:block;width:34px;height:58px;border:4px solid var(--gold);border-radius:9px;animation:turnme 2.4s ease-in-out infinite}
+}
+@keyframes turnme{0%,25%{transform:rotate(0)}60%,85%{transform:rotate(90deg)}100%{transform:rotate(90deg);opacity:0}}
 @media (prefers-reduced-motion:reduce){.boss-face.talking,.bell.ring,.flyaway,.mcard{animation:none!important;transition:none!important}}
 </style>
 
@@ -790,6 +842,15 @@ function unlockAudio(){
   if(musicWant) playMusic(musicWant);
 }
 addEventListener("pointerdown", unlockAudio, { capture:true });
+/* on a phone in the browser: starting a game hides the browser bars and turns the picture sideways, once (an iPhone can't do this from a page) */
+let wentWide = false;
+addEventListener("click", e => {
+  if(wentWide || !(e.target.closest && e.target.closest("#go, .gcard, .bosscard"))) return;
+  const r = document.documentElement;
+  if(!matchMedia("(pointer:coarse)").matches || Math.min(screen.width, screen.height) > 520 || matchMedia("(display-mode:standalone)").matches || document.fullscreenElement || !r.requestFullscreen) return;
+  wentWide = true;
+  try{ Promise.resolve(r.requestFullscreen({ navigationUI:"hide" })).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock("landscape")).catch(() => {}); }catch(_){}
+});
 addEventListener("pointerdown", e => { const b = e.target.closest && e.target.closest("button"); if(b && !b.closest(".lvl") && !b.disabled) sfx("blip", .3); }, { capture:true });
 addEventListener("keydown", unlockAudio, { capture:true });
 function sfx(name, vol, rate){
@@ -919,7 +980,7 @@ function renderKid(){
   if(S.done) return renderWin();
   if(S.onMap) return renderMap();
   document.body.classList.add("kidmode");
-  $app.innerHTML = `<div class="kid">${kidBar(step.title, step.icon)}<main id="puzzle" class="kmain"></main></div>`;
+  $app.innerHTML = `<div class="kid">${kidBar(step.title, step.icon)}<main id="puzzle" class="kmain"></main><div class="turnme" aria-hidden="true"><i></i></div></div>`;
   wireCommon();
   document.getElementById("grown").onclick = kidMenu;
   if(["code","snowman","lights"].includes(step.kind) && (!S.secret || S.secret.kind !== step.kind)){ S.secret = makeSecret(step.kind); push({ secret:{ step:S.step, kind:S.secret.kind, data:S.secret.data } }); }
@@ -1046,7 +1107,7 @@ function renderGame(){
   if(!A.over && st.endless && ((S.sub.siege && S.sub.siege.failed) || (S.sub.run && S.sub.run.failed))) A.over = endlessResult();
   if(A.over) return renderGameOver();
   document.body.classList.add("kidmode");
-  $app.innerHTML = `<div class="kid">${kidBar(st.title, st.icon)}<main id="puzzle" class="kmain"></main></div>`;
+  $app.innerHTML = `<div class="kid">${kidBar(st.title, st.icon)}<main id="puzzle" class="kmain"></main><div class="turnme" aria-hidden="true"><i></i></div></div>`;
   wireCommon(); document.getElementById("grown").onclick = kidMenu;
   PUZZLES[st.kind](document.getElementById("puzzle"), st);
 }
@@ -1647,8 +1708,9 @@ function levelHost(el, key, def, onWin){
   const lvlEl = el.querySelector(".lvl"), stickEl = el.querySelector(".stick"), aEl = el.querySelector(".abtn");
   const fit = () => {
     if(!document.body.contains(cv)) return;
-    const box = el.getBoundingClientRect(); const W = box.width, H = Math.max(200, (window.innerHeight || box.height) - box.top - 8);
-    const barH = 24;
+    const box = el.getBoundingClientRect(), phone = window.matchMedia("(max-height:520px) and (min-aspect-ratio:13/10)").matches;
+    const W = box.width, H = Math.max(phone ? 150 : 200, phone ? box.height : (window.innerHeight || box.height) - box.top - 8);
+    const barH = phone ? 10 : 24;
     /* the play area takes all the room; the thumbstick and A button float over its bottom corners */
     const cw = Math.max(240, Math.floor(Math.min(W, (H - barH) * 16/9))), ch = Math.floor(cw * 9/16);
     cv.style.width = cw + "px"; cv.style.height = ch + "px";
