@@ -2457,10 +2457,10 @@ const GAMES = {
   siege(key, sk){
     /* Snowglobe Defense: toy soldiers march down a winding snowy path to take the loot back.
        Tap a glowing spot, pick a tower; tap a tower to upgrade or sell it. Henry starts every wave himself. */
-    const EASY = DF() < 1, HARD = DF() > 1.3, BAR = 374, HOME = { x: 52, y: 310 }, Y = [84, 166, 248, 330];
+    const EASY = DF() < 1, HARD = DF() > 1.3, BAR = 374, HOME = { x: 46, y: 308 }, Y = [96, 96, 250, 316], SPAN = 236;
     const rr = (ctx, x, y, w, h, r) => { ctx.beginPath(); if(ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); };
     /* the path: straight bits with round corners, turned into evenly spaced points */
-    const TAIL = [[132, Y[1]], [132, Y[2]], [672, Y[2]], [672, Y[3]], [HOME.x + 38, Y[3]]], WAY = [[-40, Y[0]], [646, Y[0]], [646, Y[1]]].concat(TAIL), SIDE = [[840, Y[1]]].concat(TAIL);
+    const TAIL = [[560, 96], [560, 332], [430, 332], [430, 176], [700, 176], [700, 256], [92, 256], [92, 324]], WAY = [[-40, 96]].concat(TAIL), SIDE = [[840, 96]].concat(TAIL);
     const trace = WAY => { const PTS = [], raw = [], R = 38; raw.push(WAY[0]);
       for(let i = 1; i < WAY.length - 1; i++){ const [a, b, c] = [WAY[i-1], WAY[i], WAY[i+1]], u = (p, q) => { const d = Math.hypot(q[0]-p[0], q[1]-p[1]); return [(q[0]-p[0])/d, (q[1]-p[1])/d]; };
         const u1 = u(b, a), u2 = u(b, c), s = [b[0]+u1[0]*R, b[1]+u1[1]*R], e = [b[0]+u2[0]*R, b[1]+u2[1]*R];
@@ -2470,13 +2470,13 @@ const GAMES = {
     /* two roads: the long way round, and a shortcut in from the right. Both are measured so that LEN is the snowglobe */
     const ROADS = [trace(WAY), trace(SIDE)], PTS = ROADS[0], LEN = (PTS.length - 1) * 4, FROM = [0, LEN - (ROADS[1].length - 1) * 4];
     const at = (s, road) => { const PTS = ROADS[road || 0], i = Math.max(0, Math.min(PTS.length - 1, (s - FROM[road || 0]) / 4)), a = PTS[Math.floor(i)], b = PTS[Math.min(PTS.length - 1, Math.floor(i) + 1)], f = i % 1; return { x: a[0]+(b[0]-a[0])*f, y: a[1]+(b[1]-a[1])*f }; };
-    const SPOTS = [[120,129],[250,129],[380,129],[510,129],[716,112],[62,207],[230,211],[360,211],[490,211],[620,211],[260,293],[400,293],[540,293],[738,262]].map(([x, y]) => ({ x, y, tw: null }));
+    const SPOTS = [[495,216],[630,216],[495,136],[495,294],[386,216],[376,300],[626,296],[626,136],[110,140],[250,140],[180,212],[300,212],[230,300],[748,216]].map(([x, y]) => ({ x, y, tw: null }));
     const TOWERS = [
-      { id:"snow",  e:"⚪", cost:60,  range:[105,124,144], dmg:[1,1.9,3.2],  rate:[.75,.6,.48], air:true },     /* snowball cannon: good at everything */
-      { id:"candy", e:"🍭", cost:100, range:[118,136,156], dmg:[1.7,3,5],    rate:[1.8,1.5,1.25], splash:[46,54,64] }, /* catapult: hits a whole group on the ground */
-      { id:"fan",   e:"❄️", cost:80,  range:[84,100,118],  slow:[.6,.48,.38], linger:[0,.8,1.8] },                                  /* ice fan: slows toys down */
-      { id:"star",  e:"⭐", cost:120, range:[185,212,245], dmg:[3.6,6.5,11], rate:[1.7,1.4,1.15], air:true },     /* zapper: far away and strong */
-      { id:"fire",  e:"🔥", cost:140, range:[92,108,126],  dmg:[2,3.7,6.2],  rate:[1.3,1.05,.82], air:true },      /* fire spinner: flames in every direction, hits all toys around it */
+      { id:"snow",  e:"⚪", cost:60,  range:[92,106,122],  dmg:[.9,1.7,2.9],  rate:[.75,.6,.48], air:true },     /* snowball cannon: good at everything */
+      { id:"candy", e:"🍭", cost:100, range:[104,118,134], dmg:[1.7,3,5],    rate:[1.8,1.5,1.25], splash:[46,54,64] }, /* catapult: hits a whole group on the ground */
+      { id:"fan",   e:"❄️", cost:80,  range:[64,75,88],    slow:[.45,.36,.28], linger:[0,.8,1.8] },                                  /* ice fan: slows toys down */
+      { id:"star",  e:"⭐", cost:120, range:[135,155,180], dmg:[2.6,4.7,8], rate:[1.7,1.4,1.15], air:true },     /* zapper: far away and strong */
+      { id:"fire",  e:"🔥", cost:140, range:[64,75,88],    dmg:[4.2,7.6,12.5],  rate:[1.3,1.05,.82], air:true },      /* fire spinner: flames in every direction, hits all toys around it */
     ];
     const CARDS = EASY ? TOWERS.filter(d => ["snow","candy","fire"].includes(d.id)) : TOWERS, CW = 104, cardX = i => 190 + i * (CW + 4);
     /* three separate upgrades per tower: d = damage (or how strongly it slows), r = range, s = speed (plus splash / how long it slows).
@@ -2492,6 +2492,10 @@ const GAMES = {
     const open = (tw, k) => tw.up[k] < 2 || (tw.up[k] === 2 && !["d","r","s"].some(x => x !== k && tw.up[x] >= 3));
     const reachOf = tw => tw.def.id === "star" && tw.up.r >= 3 ? 1200 : tw.def.range[tw.up.r - 1];
     const looks = up => { const n = up.d + up.r + up.s - 3; return Math.max(up.d, up.r, up.s) >= 3 ? 3 : n >= 2 ? 2 : 1; };   /* the tower gets fancier as it grows */
+    /* how good is this spot for this tower? 3 = it reaches (almost) as much road as anywhere on the map */
+    const covers = (s, R) => PTS.reduce((n, p) => n + (p[0] > 0 && Math.hypot(p[0] - s.x, p[1] - s.y) < R ? 1 : 0), 0), RATE = {};
+    TOWERS.forEach(d => { const c = SPOTS.map(s => covers(s, d.range[0])), m = Math.max(...c); RATE[d.id] = c.map(v => v > m * .78 ? 3 : v > m * .55 ? 2 : 1); });
+    const fits = (d, s) => RATE[d.id][SPOTS.indexOf(s)];
     const isMax = tw => !["d","r","s"].some(k => open(tw, k));
     const cheapest = tw => KINDS.map(x => x[0]).filter(k => open(tw, k)).sort((a, b) => PRICE[a][tw.up[a]-1] - PRICE[b][tw.up[b]-1])[0];
     const upCost = (tw, k) => { if(isMax(tw)) return 0;
@@ -2508,8 +2512,8 @@ const GAMES = {
       knight:  { e:"💂", hp:9,  sp:42, size:36, pay:13, badge:"🛡️" },   /* armour: only fire, candy and the villain's power really hurt him */
       jack:    { e:"🎁", hp:62,  sp:30, size:88,  pay:60,  boss:true, name:"GIANT JACK-IN-THE-BOX", k:1.35 },   /* springs forward */
       king:    { e:"🧸", hp:76, sp:25, size:104, pay:80,  boss:true, name:"TEDDY KING", k:1 },                /* bursts into little teddies */
-      robot:   { e:"🤖", hp:165, sp:22, size:112, pay:100, boss:true, name:"MEGA ROBOT", k:1 },                /* freezes towers, gets angry */
-      dragon:  { e:"🐉", hp:185, sp:16, size:150, pay:250, boss:true, name:"👑 TOY DRAGON 👑", k:1 },          /* endless: the final boss, once the map is full */
+      robot:   { e:"🤖", hp:140, sp:22, size:112, pay:100, boss:true, name:"MEGA ROBOT", k:1 },                /* freezes towers, gets angry */
+      dragon:  { e:"🐉", hp:150, sp:15, size:150, pay:250, boss:true, name:"👑 TOY DRAGON 👑", k:1 },          /* endless: the final boss, once the map is full */
     };
     const WAVES = EASY ? [
       [["soldier",6,1.3]],
@@ -2552,13 +2556,13 @@ const GAMES = {
     const finalWave = [["soldier", EASY ? 8 : 12, .5], ["gift", EASY ? 3 : 5, .9], ["dragon", 1, 4]];
     const waveAt = w => ENDLESS ? (w === finalAt ? finalWave : isGiant(w) ? made["g" + w] = made["g" + w] || giantWave(w) : made[w] = made[w] || makeWave(w)) : WAVES[w], count = w => waveAt(w).reduce((a, g) => a + g[1], 0);
     const TOUGH = w => ENDLESS && w > 7 ? (.62 + 7 * (HARD ? .33 : .24)) * Math.pow(1.145, w - 7) : .62 + w * (HARD ? .33 : .24);
-    const PAYK = w => (HARD ? ENDLESS ? 1.35 : 1.12 : ENDLESS ? 1.2 : 1) * (ENDLESS ? 1 / (1 + w * .09 + w * w * .012) : [1, 1, 1, 1, .92, .88, .75, .7][w] || .7);
-    const HPK = EASY ? .75 : HARD ? 1.4 : 1, SPK = EASY ? .85 : HARD ? 1.08 : 1;
+    const PAYK = w => (HARD ? ENDLESS ? 1.35 : 1 : ENDLESS ? 1.2 : 1) * (ENDLESS ? 1 / (1 + w * .09 + w * w * .012) : [1, 1, 1, 1, .92, .88, .75, .7][w] || .7);
+    const HPK = EASY ? .75 : HARD ? (ENDLESS ? 1.4 : 1.6) : .9, SPK = EASY ? .85 : HARD ? 1.08 : 1;
     let flakes = (EASY ? 190 : HARD ? 240 : 220) + (sk.endless ? 80 : 0), wave = 0, going = false, queue = [], qT = 0, foes = [], shots = [], parts = [], pops = [], conf = [], sel = null, boss = null;
     let banner = "BUILD A TOWER! 🏰", bannerT = 2.6, shake = 0, noCash = 0, winT = 0, built = 0, beaten = 0, frameT = 0;
     /* out of hearts? try the same wave again with the same towers, plus a few extra snowflakes to fix the plan */
     const save = () => { sk.save = { wave, flakes, beaten, tries: 0, pw: meter, fin: [finalAt, finals], tw: SPOTS.map(s => s.tw && [s.tw.def.id, s.tw.up, s.tw.paid]) }; saveLocal(); };
-    if(sk.save){ const v = sk.save, again = sk.failed; if(again) v.tries++; sk.failed = false; wave = v.wave; flakes = v.flakes + 50 * v.tries; beaten = ENDLESS ? 0 : WAVES.slice(0, wave).flat().reduce((a, g) => a + g[1], 0);
+    if(sk.save){ const v = sk.save, again = sk.failed; if(again) v.tries++; sk.failed = false; wave = v.wave; flakes = v.flakes + (HARD ? 20 : 50) * v.tries; beaten = ENDLESS ? 0 : WAVES.slice(0, wave).flat().reduce((a, g) => a + g[1], 0);
       v.tw.forEach((a, i) => { if(a){ SPOTS[i].tw = mkTower(TOWERS.find(d => d.id === a[0]), typeof a[1] === "number" ? { d: a[1], r: a[1], s: a[1] } : Object.assign({}, a[1]), a[2]); built++; } }); banner = again ? "MAKE IT STRONGER! 💪" : "WELCOME BACK! 👋"; saveLocal(); const m = musicForStep(); if(m) playMusic(m); }
     const TOTAL = ENDLESS ? 0 : WAVES.flat().reduce((a, g) => a + g[1], 0);
     const say = (s, k) => { banner = s; bannerT = k || 1.8; };
@@ -2566,7 +2570,7 @@ const GAMES = {
     const burst = (x, y, col, n, sp) => { if(parts.length > 220) return; for(let i = 0; i < n; i++){ const a = Math.random()*7, v = (sp || 150) * (.3 + Math.random()*.8); parts.push({ x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v - 50, t: .5, col, s: 3 + Math.random()*4 }); } };
     /* from wave 3 (Easy: wave 5) some toys take the shortcut on the right */
     const sideEvery = w => EASY ? (w >= 4 ? 4 : 0) : w >= 2 ? (HARD ? 2 : 3) : 0;
-    const startWave = api => { waveT = 0; const tries = sk.save && sk.save.wave === wave ? sk.save.tries : 0; save(); sk.save.tries = tries; sk.save.flakes -= 50 * tries; saveLocal(); going = true; sel = null; queue = []; let first = true; if(ENDLESS) beaten = 0; waveAt(wave).forEach(([k, n, gap]) => { for(let i = 0; i < n; i++){ queue.push({ k, road: !FOES[k].boss && sideEvery(wave) && queue.length % sideEvery(wave) === 1 ? 1 : 0, wait: first ? .3 : i === 0 ? 2 : gap }); first = false; } }); qT = queue[0].wait; say(wave === NW - 1 ? "LAST WAVE!" : `WAVE ${wave + 1}!`); api.sfx("alarm", .4); };
+    const startWave = api => { waveT = 0; const tries = sk.save && sk.save.wave === wave ? sk.save.tries : 0; save(); sk.save.tries = tries; sk.save.flakes -= (HARD ? 20 : 50) * tries; saveLocal(); going = true; sel = null; queue = []; let first = true; if(ENDLESS) beaten = 0; waveAt(wave).forEach(([k, n, gap]) => { for(let i = 0; i < n; i++){ queue.push({ k, road: !FOES[k].boss && sideEvery(wave) && queue.length % sideEvery(wave) === 1 ? 1 : 0, wait: first ? .3 : i === 0 ? 2 : gap }); first = false; } }); qT = queue[0].wait; say(wave === NW - 1 ? "LAST WAVE!" : `WAVE ${wave + 1}!`); api.sfx("alarm", .4); };
     const hurtFoe = (f, d, api, by) => { if(f.dead) return;
       if(f.k === "knight" && !(f.melt > 0) && !["fire","candy","power","pierce"].includes(by)){ d *= .15; if(Math.random() < .25){ api.sfx("clink", .25); pop("🛡️", f.x, f.y - 30, "#fff", 20); } }
       if(f.k === "dragon" && by === "snow" && !(f.melt > 0)) d *= .4;   /* thick scales: he takes a real mix of towers */ if(f.melt > 0) d *= 1.5;
@@ -2599,7 +2603,7 @@ const GAMES = {
       else { const m = 70 + wave * 15; flakes += m; pop(`+${m} 💵`, LW/2, 200, "#ffd34d", 46); } };
     const GO = { x: 690, w: 100 }, UP = { x: 330, w: 220 }, SELL = { x: 580, w: 96 }, HUD = [{ k:"fast", x: 352 }, { k:"auto", x: 428 }], UPS = KINDS.map(([k, e], i) => ({ k, e, x: 202 + i * 124, w: 118 }));
     const inBox = (p, b) => p.y > BAR && p.x > b.x && p.x < b.x + b.w;
-    window.__siege = { get s(){ return { flakes, wave, going, foes, sel, beaten, TOTAL, boss }; }, SPOTS, CARDS, WAVES, waveAt, LEN, build, upgrade, upCost, isMax, open, HUD, ROADS, get finals(){ return finals; }, get finalAt(){ return finalAt; }, set finalAt(v){ finalAt = v; }, get meter(){ return meter; }, set meter(v){ meter = v; }, usePower, POWER, startWave, cardX, GO, UP, UPS, SELL, BAR, give: n => flakes += n };
+    window.__siege = { get s(){ return { flakes, wave, going, foes, sel, beaten, TOTAL, boss }; }, SPOTS, CARDS, WAVES, waveAt, reachOf, LEN, build, upgrade, upCost, isMax, open, HUD, ROADS, get finals(){ return finals; }, get finalAt(){ return finalAt; }, set finalAt(v){ finalAt = v; }, get meter(){ return meter; }, set meter(v){ meter = v; }, usePower, POWER, startWave, cardX, GO, UP, UPS, SELL, BAR, give: n => flakes += n };
     /* the snowy field never changes, so it's painted once */
     const field = document.createElement("canvas"); field.width = LW; field.height = LH;
     { const c = field.getContext("2d"), g = c.createLinearGradient(0, 0, 0, BAR); g.addColorStop(0, "#c9def2"); g.addColorStop(1, "#eef6fd"); c.fillStyle = g; c.fillRect(0, 0, LW, LH);
@@ -2608,7 +2612,7 @@ const GAMES = {
       c.lineCap = "round"; c.lineJoin = "round";
       [["#8fa9c4", 42, 3], ["#b98f66", 35, 0], ["#cfa77c", 27, 0]].forEach(([col, w, dy]) => ROADS.forEach(PTS => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); PTS.forEach((p, i) => i ? c.lineTo(p[0], p[1] + dy) : c.moveTo(p[0], p[1] + dy)); c.stroke(); }));
       c.fillStyle = "rgba(255,255,255,.5)"; for(let i = 6; i < PTS.length; i += 11){ c.beginPath(); c.ellipse(PTS[i][0] + Math.sin(i) * 9, PTS[i][1] + Math.cos(i * 1.7) * 8, 4, 2.5, 0, 0, 7); c.fill(); }
-      [[28,132],[778,68],[776,322],[300,364],[560,364],[718,346]].forEach(([x, y], i) => emoji(c, "🌲", x, y - 6, i === 3 || i === 4 ? 24 : 36)); }
+      [[28,170],[776,152],[700,345],[330,352],[150,352],[28,222]].forEach(([x, y], i) => emoji(c, "🌲", x, y - 6, i === 3 || i === 4 ? 24 : 36)); }
     const drawTower = (ctx, d, lv, x, y, k, tw, t) => { ctx.save(); ctx.translate(x, y); ctx.scale(k, k); const kick = tw ? tw.kick : 0, ang = tw ? tw.ang : 0, trim = ["#8fb4d8", "#5fd3a5", "#ffc93a"][lv - 1];
       ctx.fillStyle = "rgba(30,50,90,.25)"; ctx.beginPath(); ctx.ellipse(0, 17, 23, 8, 0, 0, 7); ctx.fill();
       ctx.fillStyle = "#4a5f86"; rr(ctx, -18, 2, 36, 16, 6); ctx.fill(); ctx.fillStyle = trim; rr(ctx, -18, 0, 36, 7, 3); ctx.fill();
@@ -2626,7 +2630,7 @@ const GAMES = {
       ctx.save(); ctx.clip(); ctx.fillStyle = "#fff"; ctx.fillRect(-r, r * .45, r * 2, r); ctx.fillStyle = "#1b9656"; [[-.75, .1, .38], [-.4, .5, .55]].forEach(([top, bot, w]) => { ctx.beginPath(); ctx.moveTo(0, r * top); ctx.lineTo(r * w, r * bot); ctx.lineTo(-r * w, r * bot); ctx.fill(); });
       ctx.fillStyle = "#fff"; for(let i = 0; i < 7; i++){ const fy = ((i * .37 + t * .25) % 1) * 2 - 1; ctx.beginPath(); ctx.arc(Math.sin(i * 2.4 + t) * r * .7, fy * r, 1.5, 0, 7); ctx.fill(); } ctx.restore();
       ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.stroke(); ctx.restore(); };
-    const drawFoe = (ctx, f, t) => { const F = FOES[f.k], bob = Math.abs(Math.sin(f.ph)) * 3, near = F.boss && f.x ? .62 + .3 * Math.max(0, Math.min(1, (f.y - Y[0]) / 246)) : 1, up = f.air ? 20 : F.boss ? F.size * .3 * near + (f.hop > 0 ? Math.sin(f.hop / .7 * Math.PI) * 38 : 0) : 6; ctx.save();
+    const drawFoe = (ctx, f, t) => { const F = FOES[f.k], bob = Math.abs(Math.sin(f.ph)) * 3, near = F.boss && f.x ? .62 + .3 * Math.max(0, Math.min(1, (f.y - Y[0]) / SPAN)) : 1, up = f.air ? 20 : F.boss ? F.size * .3 * near + (f.hop > 0 ? Math.sin(f.hop / .7 * Math.PI) * 38 : 0) : 6; ctx.save();
       ctx.fillStyle = "rgba(40,30,20,.28)"; ctx.beginPath(); ctx.ellipse(f.x, f.y + (F.boss ? 16 : F.size * .32), F.size * .36, F.boss ? 9 : 5, 0, 0, 7); ctx.fill();
       if(f.stomp > 0){ ctx.strokeStyle = `rgba(120,210,255,${f.stomp * 2})`; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(f.x, f.y, 125 * (1 - f.stomp / .5), 0, 7); ctx.stroke(); }
       ctx.translate(f.x, f.y - up - bob); ctx.scale(near, near); if(f.dead){ ctx.globalAlpha = Math.max(0, f.dieT * 2); const g = 1 + Math.max(0, .5 - f.dieT); ctx.scale(g, g); if(F.boss) ctx.rotate(Math.sin(t * 40) * .12); } else ctx.rotate(Math.sin(f.ph) * .09);
@@ -2748,6 +2752,11 @@ const GAMES = {
         const hx = HOME.x, hy = HOME.y; ctx.fillStyle = "rgba(255,210,80,.35)"; ctx.beginPath(); ctx.arc(hx, hy, 42 + Math.sin(t * 3) * 3, 0, 7); ctx.fill(); { const up = winT ? Math.abs(Math.sin(t * 7)) * 18 : 0; drawHead(ctx, key, hx, hy - 22 - up, 23); drawGlobe(ctx, hx, hy + 15 - up, 19, t);
           /* his hands around it */ ctx.fillStyle = vByKey(key).hex; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; [-1, 1].forEach(d => { ctx.beginPath(); ctx.arc(hx + d * 19, hy + 20 - up, 7, 0, 7); ctx.fill(); ctx.stroke(); }); }
         if(sel){ const d = sel.tw && sel.tw.def, R = d ? reachOf(sel.tw) : 0; if(R){ ctx.fillStyle = "rgba(60,140,255,.13)"; ctx.strokeStyle = "rgba(40,110,230,.6)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sel.x, sel.y, R, 0, 7); ctx.fill(); ctx.stroke(); } }
+        if(sel){ const R = sel.tw ? reachOf(sel.tw) : TOWERS[0].range[0]; ctx.fillStyle = "rgba(80,230,110,.75)"; const lit = [];
+          ROADS.forEach(P => { for(let i = 0; i < P.length; i += 4) if(P[i][0] > 0 && P[i][0] < LW && Math.hypot(P[i][0] - sel.x, P[i][1] - sel.y) < R) lit.push(P[i]); });
+          const R2 = TOWERS.find(d => d.id === "fire").range[0];   /* empty spot: big circle = snowball cannon, small one = fire and ice */
+          lit.forEach(p => { ctx.beginPath(); ctx.arc(p[0], p[1], sel.tw || Math.hypot(p[0] - sel.x, p[1] - sel.y) < R2 ? 5.5 : 3, 0, 7); ctx.fill(); });
+          if(!sel.tw) [[R, "rgba(40,110,230,.6)"], [R2, "rgba(255,120,30,.85)"]].forEach(([r, col]) => { ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sel.x, sel.y, r, 0, 7); ctx.stroke(); }); }
         SPOTS.forEach((s, i) => { const on = s === sel, gl = .5 + .5 * Math.sin(t * 4 + i);
           if(!s.tw){ ctx.fillStyle = on ? "#ffd34d" : `rgba(255,255,255,${.65 + gl * .3})`; ctx.strokeStyle = on ? "#b07a00" : `rgba(47,122,208,${.5 + gl * .5})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(s.x, s.y + 4, 24, 17, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = on ? "#7a5200" : "#2f7ad0"; ctx.fillRect(s.x - 9, s.y + 1.5, 18, 5); ctx.fillRect(s.x - 2.5, s.y - 5, 5, 18); }
           else { if(on){ ctx.strokeStyle = "#ffb400"; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(s.x, s.y + 10, 28, 17, 0, 0, 7); ctx.stroke(); }
@@ -2779,6 +2788,7 @@ const GAMES = {
         const box = (x, w, col, line) => { ctx.fillStyle = col; rr(ctx, x, BAR + 6, w, 64, 12); ctx.fill(); if(line){ ctx.strokeStyle = line; ctx.lineWidth = 3; ctx.stroke(); } };
         ctx.fillStyle = "#14203c"; ctx.fillRect(0, BAR, LW, LH - BAR); box(10, 114, noCash > 0 && Math.floor(t * 12) % 2 ? "#a02030" : "rgba(255,255,255,.1)"); emoji(ctx, "💵", 36, BAR + 38, 28); word(flakes, 90, BAR + 39, 28, "#fff");
         if(sel && !sel.tw) CARDS.forEach((c, i) => { const x = cardX(i), ok = flakes >= c.cost; box(x - CW/2, CW, ok ? "#35508a" : "#222c45", ok ? "#8fb4ff" : null); ctx.globalAlpha = ok ? 1 : .45; drawTower(ctx, c, 1, x - 28, BAR + 41, .95, null, t); word(`💵${c.cost}`, x + 24, BAR + 26, 18, "#ffd34d");
+          { const n = fits(c, sel); ctx.fillStyle = "#101a36"; rr(ctx, x - 25, BAR - 6, 50, 16, 8); ctx.fill(); for(let j = 0; j < 3; j++){ ctx.fillStyle = j < n ? n === 3 ? "#5be36e" : n === 2 ? "#ffd34d" : "#ff7a5a" : "#3a4a70"; ctx.beginPath(); ctx.arc(x - 14 + j * 14, BAR + 2, 4.6, 0, 7); ctx.fill(); } }
             /* little pictures of what it does */ emoji(ctx, c.id === "snow" ? "👍" : c.id === "candy" ? "💥" : c.id === "fan" ? "❄️" : c.id === "fire" ? "🔄" : "🎯", x + 12, BAR + 53, 19); if(!EASY && c.air) emoji(ctx, "🎈", x + 38, BAR + 53, 19); ctx.globalAlpha = 1; });
         else if(sel && !EASY){ const tw = sel.tw; box(136, 60, "rgba(255,255,255,.1)"); drawTower(ctx, tw.def, tw.lv, 166, BAR + 42, .95, null, t);
           UPS.forEach(b => { const n = tw.up[b.k], full = n >= 3, can = open(tw, b.k), locked = !can && !full, c = upCost(tw, b.k), ok = can && flakes >= c, sp = SPECIAL[tw.def.id][b.k][0]; box(b.x, b.w, ok ? (n === 2 ? "#8a3ad0" : "#2a9a5a") : full ? "#5a4a1a" : "#222c45", ok ? (n === 2 ? "#ffd34d" : "#8af0b8") : full ? "#ffd34d" : null);
