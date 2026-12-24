@@ -2528,11 +2528,12 @@ const GAMES = {
       [["mouse",8,.5],["knight",3,1.6],["king",1,1]],
       [["soldier",8,.55],["gift",4,1.2],["balloon",6,.8],["knight",4,1.3]],
       [["gift",4,1.1],["bear",5,1.4],["balloon",6,.8],["knight",4,1.2],["robot",1,1]],
-    ].map(w => w.map(([k, n, gap]) => [k, FOES[k].boss ? 1 : Math.max(1, Math.round(n * (EASY ? .8 : HARD ? 1.35 : 1))), gap]));
+    ];
+    WAVES.forEach((w, i) => w.forEach(g => { if(FOES[g[0]].boss) return; const more = [1, 1, 1.15, 1.15, 1.45, 1.45, 1.9, 1.9][i] * (EASY && i > 3 ? .85 : 1); g[1] = Math.max(1, Math.round(g[1] * more * (HARD ? 1.35 : 1))); g[2] /= more; }));
     /* endless: waves are made up as he goes. A big boss every 4th wave, two of them from wave 12, three from wave 20.
-       After wave 8 the toys get 18% tougher every wave while the towers stop at level 3, so every run ends some day. */
+       After wave 8 the toys get about 15% tougher every wave and the crowds keep swelling while the towers stop at level 3, so every run ends some day. */
     const ENDLESS = !!sk.endless, NW = ENDLESS ? Infinity : WAVES.length, made = {};
-    const makeWave = w => { const c = 1 + w * .12, m = EASY ? .8 : HARD ? 1.35 : 1, sq = 1 + w * .04, n = (x, max) => Math.min(max, Math.max(1, Math.round(x * c * m))), air = w > 1 && !EASY, G = [];
+    const makeWave = w => { const c = 1 + w * .12 + w * w * .014, m = EASY ? .8 : HARD ? 1.35 : 1, sq = 1 + w * .06 + w * w * .006, n = (x, max) => Math.min(Math.round(max * 2.4), Math.max(1, Math.round(x * c * m))), air = w > 1 && !EASY, G = [];
       const add = (k, x, gap, max) => G.push([k, n(x, max || 22), gap / sq]);
       if(w % 4 === 0){ add("soldier", 6, 1.2); if(w) add("mouse", 4, .7); if(w > 3) add("gift", 2, 1.5, 14); }
       else if(w % 4 === 1){ add("soldier", 5, 1.1); add("mouse", 4, .8); if(w > 4) add("knight", 2, 1.5, 14); if(air) add("balloon", 3, 1); }
@@ -2540,7 +2541,7 @@ const GAMES = {
       else { add("mouse", 5, .6); add("bear", 1.5, 1.6, 12); const B = ["jack", "king", "robot"], r = Math.floor(w / 4), many = w >= 19 ? 3 : w >= 11 ? 2 : 1; for(let i = 0; i < many; i++) G.push([B[(r + i) % 3], 1, 6]); }
       return G; };
     const waveAt = w => ENDLESS ? made[w] = made[w] || makeWave(w) : WAVES[w], count = w => waveAt(w).reduce((a, g) => a + g[1], 0);
-    const TOUGH = w => ENDLESS && w > 7 ? (.62 + 7 * (HARD ? .33 : .24)) * Math.pow(1.18, w - 7) : .62 + w * (HARD ? .33 : .24);
+    const TOUGH = w => ENDLESS && w > 7 ? (.62 + 7 * (HARD ? .33 : .24)) * Math.pow(1.145, w - 7) : .62 + w * (HARD ? .33 : .24);
     const HPK = EASY ? .75 : HARD ? 1.4 : 1, SPK = EASY ? .85 : HARD ? 1.08 : 1;
     let flakes = (EASY ? 190 : HARD ? 240 : 220) + (sk.endless ? 80 : 0), wave = 0, going = false, queue = [], qT = 0, foes = [], shots = [], parts = [], pops = [], conf = [], sel = null, boss = null;
     let banner = "BUILD A TOWER! 🏰", bannerT = 2.6, shake = 0, noCash = 0, winT = 0, built = 0, beaten = 0, frameT = 0;
