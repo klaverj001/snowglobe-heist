@@ -2475,11 +2475,11 @@ const GAMES = {
     const rise = (x, y) => { let h = 0; BRIDGES.forEach(([bx, by]) => { if(Math.abs(y - by) < 3){ const d = Math.abs(x - bx), k = d < FLAT ? 1 : d > FLAT + RAMP ? 0 : 1 - (d - FLAT) / RAMP; h = Math.max(h, TOP * k * k * (3 - 2 * k)); } }); return h; };
     ROADS.forEach(P => P.forEach((p, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)]; p[2] = Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1]) * 4 ? rise(p[0], p[1]) : 0; }));
     const liftAt = (s, road) => { const P = ROADS[road || 0]; return P[Math.max(0, Math.min(P.length - 1, Math.round((s - FROM[road || 0]) / 4)))][2]; };
-    const SPOTS = [[495,216],[630,216],[495,136],[495,294],[370,216],[376,300],[626,296],[626,136],[110,140],[250,140],[180,212],[300,212],[230,300],[748,216]].map(([x, y]) => ({ x, y, tw: null }));
+    const SPOTS = [[495,216],[630,216],[495,136],[495,294],[370,216],[376,300],[626,296],[614,136],[110,140],[250,140],[180,212],[300,212],[230,300],[748,216]].map(([x, y]) => ({ x, y, tw: null }));
     const TOWERS = [
       { id:"snow",  e:"⚪", cost:60,  range:[92,106,122],  dmg:[.9,1.7,2.9],  rate:[.75,.6,.48], air:true },     /* snowball cannon: good at everything */
       { id:"candy", e:"🍭", cost:100, range:[104,118,134], dmg:[1.7,3,5],    rate:[1.8,1.5,1.25], splash:[46,54,64] }, /* catapult: hits a whole group on the ground */
-      { id:"fan",   e:"❄️", cost:80,  range:[64,75,88],    slow:[.45,.36,.28], linger:[0,.8,1.8] },                                  /* ice fan: slows toys down */
+      { id:"fan",   e:"❄️", cost:80,  range:[64,75,88],    slow:[.45,.36,.28], linger:[.8,1.5,2.5] },                                  /* ice fan: slows toys down */
       { id:"star",  e:"⭐", cost:120, range:[135,155,180], dmg:[2.6,4.7,8], rate:[1.7,1.4,1.15], air:true },     /* zapper: far away and strong */
       { id:"fire",  e:"🔥", cost:140, range:[64,75,88],    dmg:[4.2,7.6,12.5],  rate:[1.3,1.05,.82], air:true },      /* fire spinner: flames in every direction, hits all toys around it */
     ];
@@ -2497,10 +2497,19 @@ const GAMES = {
     const open = (tw, k) => tw.up[k] < 2 || (tw.up[k] === 2 && !["d","r","s"].some(x => x !== k && tw.up[x] >= 3));
     const reachOf = tw => tw.def.id === "star" && tw.up.r >= 3 ? 1200 : tw.def.range[tw.up.r - 1];
     const looks = up => { const n = up.d + up.r + up.s - 3; return Math.max(up.d, up.r, up.s) >= 3 ? 3 : n >= 2 ? 2 : 1; };   /* the tower gets fancier as it grows */
-    /* how good is this spot for this tower? 3 = it reaches (almost) as much road as anywhere on the map */
-    const covers = (s, R) => PTS.reduce((n, p) => n + (p[0] > 0 && Math.hypot(p[0] - s.x, p[1] - s.y) < R ? 1 : 0), 0), RATE = {};
-    TOWERS.forEach(d => { const c = SPOTS.map(s => covers(s, d.range[0])), m = Math.max(...c); RATE[d.id] = c.map(v => v > m * .78 ? 3 : v > m * .55 ? 2 : 1); });
+    /* how good is this spot for this tower? Every tower has its own kind of great spot:
+       fire = ON a junction (as many lanes as possible at once), ice = just BEFORE a junction (so they crawl through it),
+       guns = in BETWEEN lanes close by, zapper = between lanes that are FAR apart */
+    const RATE = {}, near2 = (p, s) => Math.hypot(p[0] - s.x, p[1] - s.y), J1 = PTS.findIndex(p => Math.abs(p[0] - 560) < 3 && p[1] > 172), J2 = PTS.findIndex((p, i) => i > J1 + 60 && p[1] === 256 && PTS[i-1][1] === 256 && p[0] < 562),
+      sum = (s, R, ok) => PTS.reduce((n, p, i) => n + (p[0] > 0 && near2(p, s) < R && ok(p, i) ? 1 : 0), 0),
+      WHERE = { snow: s => sum(s, 92, () => true), candy: s => sum(s, 104, () => true), fire: s => sum(s, 64, () => true),
+        fan: s => sum(s, 64, (p, i) => i > J1 - 45 && i < J1 || i > J2 - 34 && i < J2),
+        star: s => Math.min(sum(s, 135, p => near2(p, s) > 36 && p[1] < s.y - 25), sum(s, 135, p => near2(p, s) > 36 && p[1] > s.y + 25)) * (sum(s, 64, () => true) > 30 ? .15 : 1) };
+    TOWERS.forEach(d => { const c = SPOTS.map(s => WHERE[d.id](s)), m = Math.max(...c); RATE[d.id] = c.map(v => v > m * .64 ? 3 : v > m * .45 ? 2 : 1); RATE[d.id].raw = c; });
     const fits = (d, s) => RATE[d.id][SPOTS.indexOf(s)];
+    /* and the dots really count: a tower in a great spot is stronger, in a poor spot not even half as strong (not on Easy) */
+    const power = (d, s) => EASY ? 1 : [.4, .7, 1.3][fits(d, s) - 1];
+    const dots = (ctx, n, x, y) => { ctx.fillStyle = "#101a36"; rr(ctx, x - 25, y - 8, 50, 16, 8); ctx.fill(); for(let j = 0; j < 3; j++){ ctx.fillStyle = j < n ? n === 3 ? "#5be36e" : n === 2 ? "#ffd34d" : "#ff7a5a" : "#3a4a70"; ctx.beginPath(); ctx.arc(x - 14 + j * 14, y, 4.6, 0, 7); ctx.fill(); } };
     const isMax = tw => !["d","r","s"].some(k => open(tw, k));
     const cheapest = tw => KINDS.map(x => x[0]).filter(k => open(tw, k)).sort((a, b) => PRICE[a][tw.up[a]-1] - PRICE[b][tw.up[b]-1])[0];
     const upCost = (tw, k) => { if(isMax(tw)) return 0;
@@ -2563,20 +2572,20 @@ const GAMES = {
     /* health climbs faster and faster, because his towers add up too: a bend in the first 8 waves, then 16% on top every wave */
     const GROW = EASY ? [.2, .012] : HARD ? [.25, .035] : [.18, .028], TOUGH = w => { const n = ENDLESS ? Math.min(w, 7) : w; return (.62 + n * GROW[0] + n * n * GROW[1]) * Math.pow(1.16, w - n); };
     const PAYK = w => (HARD ? ENDLESS ? 1.35 : 1 : ENDLESS ? 1.2 : 1) * (ENDLESS ? 1 / (1 + w * .09 + w * w * .012) : [1, 1, 1, 1, .92, .88, .75, .7][w] || .7);
-    const HPK = EASY ? .75 : HARD ? (ENDLESS ? 1.4 : 1.75) : 1.1, SPK = EASY ? .85 : HARD ? 1.08 : 1;
+    const HPK = EASY ? .75 : HARD ? (ENDLESS ? 1.5 : 1.85) : (ENDLESS ? 1.25 : 1.3), SPK = EASY ? .85 : HARD ? 1.08 : 1;
     let flakes = (EASY ? 190 : HARD ? 240 : 220) + (sk.endless ? 80 : 0), wave = 0, going = false, queue = [], qT = 0, foes = [], shots = [], parts = [], pops = [], conf = [], sel = null, boss = null;
     let banner = "BUILD A TOWER! 🏰", bannerT = 2.6, shake = 0, noCash = 0, winT = 0, built = 0, beaten = 0, frameT = 0;
     /* out of hearts? try the same wave again with the same towers, plus a few extra snowflakes to fix the plan */
     const save = () => { sk.save = { wave, flakes, beaten, tries: 0, pw: meter, fin: [finalAt, finals], tw: SPOTS.map(s => s.tw && [s.tw.def.id, s.tw.up, s.tw.paid]) }; saveLocal(); };
-    if(sk.save){ const v = sk.save, again = sk.failed; if(again) v.tries++; sk.failed = false; wave = v.wave; flakes = v.flakes + (HARD ? 0 : 50) * v.tries; beaten = ENDLESS ? 0 : WAVES.slice(0, wave).flat().reduce((a, g) => a + g[1], 0);
-      v.tw.forEach((a, i) => { if(a){ SPOTS[i].tw = mkTower(TOWERS.find(d => d.id === a[0]), typeof a[1] === "number" ? { d: a[1], r: a[1], s: a[1] } : Object.assign({}, a[1]), a[2]); built++; } }); banner = again ? (HARD ? "MOVE YOUR TOWERS! 🔀" : "MAKE IT STRONGER! 💪") : "WELCOME BACK! 👋"; saveLocal(); const m = musicForStep(); if(m) playMusic(m); }
+    if(sk.save){ const v = sk.save, again = sk.failed; if(again) v.tries++; sk.failed = false; wave = v.wave; flakes = v.flakes + (HARD ? 0 : EASY ? 50 : 20) * v.tries; beaten = ENDLESS ? 0 : WAVES.slice(0, wave).flat().reduce((a, g) => a + g[1], 0);
+      v.tw.forEach((a, i) => { if(a){ SPOTS[i].tw = mkTower(TOWERS.find(d => d.id === a[0]), typeof a[1] === "number" ? { d: a[1], r: a[1], s: a[1] } : Object.assign({}, a[1]), a[2]); built++; } }); banner = again ? (!EASY ? "MOVE YOUR TOWERS! 🔀" : "MAKE IT STRONGER! 💪") : "WELCOME BACK! 👋"; saveLocal(); const m = musicForStep(); if(m) playMusic(m); }
     const TOTAL = ENDLESS ? 0 : WAVES.flat().reduce((a, g) => a + g[1], 0);
     const say = (s, k) => { banner = s; bannerT = k || 1.8; };
     const pop = (txt, x, y, col, size) => { if(pops.length < 30) pops.push({ txt, x, y, col: col || "#ffd34d", size: size || 22, t: .9 }); };
     const burst = (x, y, col, n, sp) => { if(parts.length > 220) return; for(let i = 0; i < n; i++){ const a = Math.random()*7, v = (sp || 150) * (.3 + Math.random()*.8); parts.push({ x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v - 50, t: .5, col, s: 3 + Math.random()*4 }); } };
     /* from wave 3 (Easy: wave 5) some toys take the shortcut on the right */
     const sideEvery = w => EASY ? (w >= 4 ? 4 : 0) : w >= 2 ? (HARD ? 2 : 3) : 0;
-    const startWave = api => { waveT = 0; const tries = sk.save && sk.save.wave === wave ? sk.save.tries : 0; save(); sk.save.tries = tries; sk.save.flakes -= (HARD ? 0 : 50) * tries; saveLocal(); going = true; sel = null; queue = []; let first = true; if(ENDLESS) beaten = 0; waveAt(wave).forEach(([k, n, gap]) => { for(let i = 0; i < n; i++){ queue.push({ k, road: !FOES[k].boss && sideEvery(wave) && queue.length % sideEvery(wave) === 1 ? 1 : 0, wait: first ? .3 : i === 0 ? 2 : gap }); first = false; } }); qT = queue[0].wait; say(wave === NW - 1 ? "LAST WAVE!" : `WAVE ${wave + 1}!`); api.sfx("alarm", .4); };
+    const startWave = api => { waveT = 0; const tries = sk.save && sk.save.wave === wave ? sk.save.tries : 0; save(); sk.save.tries = tries; sk.save.flakes -= (HARD ? 0 : EASY ? 50 : 20) * tries; saveLocal(); going = true; sel = null; queue = []; let first = true; if(ENDLESS) beaten = 0; waveAt(wave).forEach(([k, n, gap]) => { for(let i = 0; i < n; i++){ queue.push({ k, road: !FOES[k].boss && sideEvery(wave) && queue.length % sideEvery(wave) === 1 ? 1 : 0, wait: first ? .3 : i === 0 ? 2 : gap }); first = false; } }); qT = queue[0].wait; say(wave === NW - 1 ? "LAST WAVE!" : `WAVE ${wave + 1}!`); api.sfx("alarm", .4); };
     const hurtFoe = (f, d, api, by) => { if(f.dead) return;
       if(f.k === "knight" && !(f.melt > 0) && !["fire","candy","power","pierce"].includes(by)){ d *= .15; if(Math.random() < .25){ api.sfx("clink", .25); pop("🛡️", f.x, f.y - 30, "#fff", 20); } }
       if(f.k === "dragon" && by === "snow" && !(f.melt > 0)) d *= .4;   /* thick scales: he takes a real mix of towers */ if(f.melt > 0) d *= 1.5;
@@ -2609,7 +2618,7 @@ const GAMES = {
       else { const m = 70 + wave * 15; flakes += m; pop(`+${m} 💵`, LW/2, 200, "#ffd34d", 46); } };
     const GO = { x: 690, w: 100 }, UP = { x: 330, w: 220 }, SELL = { x: 580, w: 96 }, HUD = [{ k:"fast", x: 352 }, { k:"auto", x: 428 }], UPS = KINDS.map(([k, e], i) => ({ k, e, x: 202 + i * 124, w: 118 }));
     const inBox = (p, b) => p.y > BAR && p.x > b.x && p.x < b.x + b.w;
-    window.__siege = { get s(){ return { flakes, wave, going, foes, sel, beaten, TOTAL, boss }; }, SPOTS, CARDS, WAVES, waveAt, reachOf, LEN, build, upgrade, upCost, isMax, open, HUD, ROADS, get finals(){ return finals; }, get finalAt(){ return finalAt; }, set finalAt(v){ finalAt = v; }, get meter(){ return meter; }, set meter(v){ meter = v; }, usePower, POWER, startWave, cardX, GO, UP, UPS, SELL, BAR, give: n => flakes += n };
+    window.__siege = { get s(){ return { flakes, wave, going, foes, sel, beaten, TOTAL, boss }; }, SPOTS, CARDS, WAVES, waveAt, reachOf, fits, RATE, LEN, build, upgrade, upCost, isMax, open, HUD, ROADS, get finals(){ return finals; }, get finalAt(){ return finalAt; }, set finalAt(v){ finalAt = v; }, get meter(){ return meter; }, set meter(v){ meter = v; }, usePower, POWER, startWave, cardX, GO, UP, UPS, SELL, BAR, give: n => flakes += n };
     /* the snowy field never changes, so it's painted once */
     const field = document.createElement("canvas"), decks = document.createElement("canvas"); field.width = decks.width = LW; field.height = decks.height = LH;
     { const c = field.getContext("2d"), g = c.createLinearGradient(0, 0, 0, BAR); g.addColorStop(0, "#c9def2"); g.addColorStop(1, "#eef6fd"); c.fillStyle = g; c.fillRect(0, 0, LW, LH);
@@ -2704,10 +2713,10 @@ const GAMES = {
         });
         if(!going){ if(!built && flakes < TOWERS[0].cost) flakes = TOWERS[0].cost; if(TD.auto && built && wave > 0 && wave < NW && !sel){ autoT -= dt; if(autoT <= 0) startWave(api); } return; }
         /* toys arrive one by one */
-        if(queue.length){ qT -= dt; if(qT <= 0){ const { k, road } = queue.shift(), F = FOES[k], hp = F.hp * HPK * TOUGH(wave) * (k === "dragon" ? (HARD ? .5 : .65) * (1 + finals * .5) : F.boss && ENDLESS && wave > 7 ? (HARD ? .6 : .7) : isGiant(wave) ? .46 : 1); const f = { k, road, s: FROM[road], hp, max: hp, air: F.air, slow: 1, hurt: 0, ph: 0, ph0: Math.random() * 6, dir: road ? -1 : 1, x: road ? 840 : -40, y: road ? Y[1] : Y[0] }; foes.push(f); if(k === "knight" && !metKnight){ metKnight = true; say("🛡️ 👉 🔥 🍭", 2.6); } if(queue.length) qT = queue[0].wait;
+        if(queue.length){ qT -= dt; if(qT <= 0){ const { k, road } = queue.shift(), F = FOES[k], hp = F.hp * HPK * TOUGH(wave) * (k === "dragon" ? (HARD ? .4 : .65) * (1 + finals * .5) : F.boss && ENDLESS && wave > 7 ? (HARD ? .6 : .7) : isGiant(wave) ? .46 : 1); const f = { k, road, s: FROM[road], hp, max: hp, air: F.air, slow: 1, hurt: 0, ph: 0, ph0: Math.random() * 6, dir: road ? -1 : 1, x: road ? 840 : -40, y: road ? Y[1] : Y[0] }; foes.push(f); if(k === "knight" && !metKnight){ metKnight = true; say("🛡️ 👉 🔥 🍭", 2.6); } if(queue.length) qT = queue[0].wait;
             if(F.boss){ boss = f; f.act = 3.5; say(F.name + "!", 2.6); api.sfx("roar", 1); api.sfx("alarm", .5); api.music("boss2"); shake = .9; } } }
         foes.forEach(f => { if(!f.dead) f.slow = 1; });
-        SPOTS.forEach(s => { if(s.tw && s.tw.def.slow && !(s.tw.ice > 0)){ const R = reachOf(s.tw), k = s.tw.def.slow[s.tw.up.d-1], stay = s.tw.def.linger[s.tw.up.s-1]; foes.forEach(f => { if(!f.dead && Math.hypot(f.x - s.x, f.y - s.y) < R){ f.slow = Math.min(f.slow, k); if(stay && (!(f.cold > 0) || k <= f.coldK)){ f.cold = stay; f.coldK = k; } } }); } });
+        SPOTS.forEach(s => { if(s.tw && s.tw.def.slow && !(s.tw.ice > 0)){ const R = reachOf(s.tw), k = 1 - (1 - s.tw.def.slow[s.tw.up.d-1]) * Math.min(1, power(s.tw.def, s)), stay = s.tw.def.linger[s.tw.up.s-1]; foes.forEach(f => { if(!f.dead && Math.hypot(f.x - s.x, f.y - s.y) < R){ f.slow = Math.min(f.slow, k); if(stay && (!(f.cold > 0) || k <= f.coldK)){ f.cold = stay; f.coldK = k; } } }); } });
         foes.forEach(f => { if(f.cold > 0){ f.cold -= dt; f.slow = Math.min(f.slow, f.coldK); } });   /* upgraded fans keep toys cold for a while */
         for(const f of foes){ if(f.dead) continue; f.hurt = Math.max(0, f.hurt - dt); let v = FOES[f.k].sp * SPK * f.slow;
           if(f.melt > 0) f.melt -= dt;
@@ -2732,7 +2741,7 @@ const GAMES = {
         /* towers pick the toy that is closest to the loot */
         const near = (x, y, r, not) => foes.filter(f => !f.dead && f.x > 0 && f.x < LW && !(not || []).includes(f) && Math.hypot(f.x - x, f.y - y) < r);
         SPOTS.forEach(s => { const tw = s.tw; if(!tw) return; if(tw.ice > 0){ tw.ice -= dt; return; }
-          const d = tw.def, D = tw.up.d - 1, V = tw.up.s - 1, R = reachOf(tw), top = k => tw.up[k] >= 3, dmg = d.dmg && d.dmg[D];
+          const d = tw.def, D = tw.up.d - 1, V = tw.up.s - 1, R = reachOf(tw), top = k => tw.up[k] >= 3, dmg = d.dmg && d.dmg[D] * power(d, s);
           if(d.id === "fan"){ const inside = near(s.x, s.y, R); if(!inside.length) return;
             if(top("r")){ tw.snowT = (tw.snowT || 0) - dt; if(tw.snowT <= 0){ tw.snowT = .5; inside.forEach(f => hurtFoe(f, 1.7, api, "snow")); burst(s.x + (Math.random()-.5) * R, s.y + (Math.random()-.5) * R, "#fff", 8, 120); } }
             if(top("d") || top("s")){ tw.act = (tw.act == null ? 1 : tw.act) - dt; if(tw.act <= 0){ tw.act = 4; parts.push({ ring: R, x: s.x, y: s.y, vx: 0, vy: 0, t: .3, col: "120,210,255" });
@@ -2786,6 +2795,7 @@ const GAMES = {
           else { if(on){ ctx.strokeStyle = "#ffb400"; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(s.x, s.y + 10, 28, 17, 0, 0, 7); ctx.stroke(); }
             if(s.tw.def.slow && going){ ctx.strokeStyle = `rgba(110,200,255,${.5 * (1 - (t % 1))})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(s.x, s.y, reachOf(s.tw) * (t % 1), 0, 7); ctx.stroke(); }
             drawTower(ctx, s.tw.def, s.tw.lv, s.x, s.y, .88 + (s.tw.lv - 1) * .08 + s.tw.pop, s.tw, t); if(s.tw.ice > 0 && going){ ctx.fillStyle = "rgba(150,220,255,.6)"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; rr(ctx, s.x - 26, s.y - 34, 52, 56, 10); ctx.fill(); ctx.stroke(); }
+            if(on) dots(ctx, fits(s.tw.def, s), s.x, s.y - 46);
             { const top = ["d","r","s"].find(k => s.tw.up[k] >= 3); if(top) emoji(ctx, SPECIAL[s.tw.def.id][top][0], s.x + 21, s.y + 9, 17); }
             if(!going && !winT && !isMax(s.tw) && flakes >= upCost(s.tw) && !on) emoji(ctx, "⬆️", s.x + 22, s.y - 20 + Math.sin(t * 5) * 3, 17); } });
         line.forEach(f => { if(!low(f)){ ctx.save(); ctx.translate(0, -(f.up || 0)); drawFoe(ctx, f, t); ctx.restore(); } });
@@ -2812,7 +2822,7 @@ const GAMES = {
         const box = (x, w, col, line) => { ctx.fillStyle = col; rr(ctx, x, BAR + 6, w, 64, 12); ctx.fill(); if(line){ ctx.strokeStyle = line; ctx.lineWidth = 3; ctx.stroke(); } };
         ctx.fillStyle = "#14203c"; ctx.fillRect(0, BAR, LW, LH - BAR); box(10, 114, noCash > 0 && Math.floor(t * 12) % 2 ? "#a02030" : "rgba(255,255,255,.1)"); emoji(ctx, "💵", 36, BAR + 38, 28); word(flakes, 90, BAR + 39, 28, "#fff");
         if(sel && !sel.tw) CARDS.forEach((c, i) => { const x = cardX(i), ok = flakes >= c.cost; box(x - CW/2, CW, ok ? "#35508a" : "#222c45", ok ? "#8fb4ff" : null); ctx.globalAlpha = ok ? 1 : .45; drawTower(ctx, c, 1, x - 28, BAR + 41, .95, null, t); word(`💵${c.cost}`, x + 24, BAR + 26, 18, "#ffd34d");
-          { const n = fits(c, sel); ctx.fillStyle = "#101a36"; rr(ctx, x - 25, BAR - 6, 50, 16, 8); ctx.fill(); for(let j = 0; j < 3; j++){ ctx.fillStyle = j < n ? n === 3 ? "#5be36e" : n === 2 ? "#ffd34d" : "#ff7a5a" : "#3a4a70"; ctx.beginPath(); ctx.arc(x - 14 + j * 14, BAR + 2, 4.6, 0, 7); ctx.fill(); } }
+          dots(ctx, fits(c, sel), x, BAR + 2);
             /* little pictures of what it does */ emoji(ctx, c.id === "snow" ? "👍" : c.id === "candy" ? "💥" : c.id === "fan" ? "❄️" : c.id === "fire" ? "🔄" : "🎯", x + 12, BAR + 53, 19); if(!EASY && c.air) emoji(ctx, "🎈", x + 38, BAR + 53, 19); ctx.globalAlpha = 1; });
         else if(sel && !EASY){ const tw = sel.tw; box(136, 60, "rgba(255,255,255,.1)"); drawTower(ctx, tw.def, tw.lv, 166, BAR + 42, .95, null, t);
           UPS.forEach(b => { const n = tw.up[b.k], full = n >= 3, can = open(tw, b.k), locked = !can && !full, c = upCost(tw, b.k), ok = can && flakes >= c, sp = SPECIAL[tw.def.id][b.k][0]; box(b.x, b.w, ok ? (n === 2 ? "#8a3ad0" : "#2a9a5a") : full ? "#5a4a1a" : "#222c45", ok ? (n === 2 ? "#ffd34d" : "#8af0b8") : full ? "#ffd34d" : null);
