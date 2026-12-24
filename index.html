@@ -2470,7 +2470,12 @@ const GAMES = {
     /* two roads: the long way round, and a shortcut in from the right. Both are measured so that LEN is the snowglobe */
     const ROADS = [trace(WAY), trace(SIDE)], PTS = ROADS[0], LEN = (PTS.length - 1) * 4, FROM = [0, LEN - (ROADS[1].length - 1) * 4];
     const at = (s, road) => { const PTS = ROADS[road || 0], i = Math.max(0, Math.min(PTS.length - 1, (s - FROM[road || 0]) / 4)), a = PTS[Math.floor(i)], b = PTS[Math.min(PTS.length - 1, Math.floor(i) + 1)], f = i % 1; return { x: a[0]+(b[0]-a[0])*f, y: a[1]+(b[1]-a[1])*f }; };
-    const SPOTS = [[495,216],[630,216],[495,136],[495,294],[386,216],[376,300],[626,296],[626,136],[110,140],[250,140],[180,212],[300,212],[230,300],[748,216]].map(([x, y]) => ({ x, y, tw: null }));
+    /* where the road crosses itself, the left-right road goes over a bridge and the up-down road goes under it */
+    const BRIDGES = [[560, 176], [560, 256], [430, 256]], TOP = 20, FLAT = 25, RAMP = 26;
+    const rise = (x, y) => { let h = 0; BRIDGES.forEach(([bx, by]) => { if(Math.abs(y - by) < 3){ const d = Math.abs(x - bx), k = d < FLAT ? 1 : d > FLAT + RAMP ? 0 : 1 - (d - FLAT) / RAMP; h = Math.max(h, TOP * k * k * (3 - 2 * k)); } }); return h; };
+    ROADS.forEach(P => P.forEach((p, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)]; p[2] = Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1]) * 4 ? rise(p[0], p[1]) : 0; }));
+    const liftAt = (s, road) => { const P = ROADS[road || 0]; return P[Math.max(0, Math.min(P.length - 1, Math.round((s - FROM[road || 0]) / 4)))][2]; };
+    const SPOTS = [[495,216],[630,216],[495,136],[495,294],[370,216],[376,300],[626,296],[626,136],[110,140],[250,140],[180,212],[300,212],[230,300],[748,216]].map(([x, y]) => ({ x, y, tw: null }));
     const TOWERS = [
       { id:"snow",  e:"⚪", cost:60,  range:[92,106,122],  dmg:[.9,1.7,2.9],  rate:[.75,.6,.48], air:true },     /* snowball cannon: good at everything */
       { id:"candy", e:"🍭", cost:100, range:[104,118,134], dmg:[1.7,3,5],    rate:[1.8,1.5,1.25], splash:[46,54,64] }, /* catapult: hits a whole group on the ground */
@@ -2555,22 +2560,23 @@ const GAMES = {
       [["mouse", x(40), .15], ["knight", x(12), .5], ["bear", x(12), .55], EASY ? ["soldier", x(20), .25] : ["balloon", x(18), .3]] ][n]; };
     const finalWave = [["soldier", EASY ? 8 : 12, .5], ["gift", EASY ? 3 : 5, .9], ["dragon", 1, 4]];
     const waveAt = w => ENDLESS ? (w === finalAt ? finalWave : isGiant(w) ? made["g" + w] = made["g" + w] || giantWave(w) : made[w] = made[w] || makeWave(w)) : WAVES[w], count = w => waveAt(w).reduce((a, g) => a + g[1], 0);
-    const TOUGH = w => ENDLESS && w > 7 ? (.62 + 7 * (HARD ? .33 : .24)) * Math.pow(1.145, w - 7) : .62 + w * (HARD ? .33 : .24);
+    /* health climbs faster and faster, because his towers add up too: a bend in the first 8 waves, then 16% on top every wave */
+    const GROW = EASY ? [.2, .012] : HARD ? [.25, .035] : [.18, .028], TOUGH = w => { const n = ENDLESS ? Math.min(w, 7) : w; return (.62 + n * GROW[0] + n * n * GROW[1]) * Math.pow(1.16, w - n); };
     const PAYK = w => (HARD ? ENDLESS ? 1.35 : 1 : ENDLESS ? 1.2 : 1) * (ENDLESS ? 1 / (1 + w * .09 + w * w * .012) : [1, 1, 1, 1, .92, .88, .75, .7][w] || .7);
-    const HPK = EASY ? .75 : HARD ? (ENDLESS ? 1.4 : 1.6) : .9, SPK = EASY ? .85 : HARD ? 1.08 : 1;
+    const HPK = EASY ? .75 : HARD ? (ENDLESS ? 1.4 : 1.75) : 1.1, SPK = EASY ? .85 : HARD ? 1.08 : 1;
     let flakes = (EASY ? 190 : HARD ? 240 : 220) + (sk.endless ? 80 : 0), wave = 0, going = false, queue = [], qT = 0, foes = [], shots = [], parts = [], pops = [], conf = [], sel = null, boss = null;
     let banner = "BUILD A TOWER! 🏰", bannerT = 2.6, shake = 0, noCash = 0, winT = 0, built = 0, beaten = 0, frameT = 0;
     /* out of hearts? try the same wave again with the same towers, plus a few extra snowflakes to fix the plan */
     const save = () => { sk.save = { wave, flakes, beaten, tries: 0, pw: meter, fin: [finalAt, finals], tw: SPOTS.map(s => s.tw && [s.tw.def.id, s.tw.up, s.tw.paid]) }; saveLocal(); };
-    if(sk.save){ const v = sk.save, again = sk.failed; if(again) v.tries++; sk.failed = false; wave = v.wave; flakes = v.flakes + (HARD ? 20 : 50) * v.tries; beaten = ENDLESS ? 0 : WAVES.slice(0, wave).flat().reduce((a, g) => a + g[1], 0);
-      v.tw.forEach((a, i) => { if(a){ SPOTS[i].tw = mkTower(TOWERS.find(d => d.id === a[0]), typeof a[1] === "number" ? { d: a[1], r: a[1], s: a[1] } : Object.assign({}, a[1]), a[2]); built++; } }); banner = again ? "MAKE IT STRONGER! 💪" : "WELCOME BACK! 👋"; saveLocal(); const m = musicForStep(); if(m) playMusic(m); }
+    if(sk.save){ const v = sk.save, again = sk.failed; if(again) v.tries++; sk.failed = false; wave = v.wave; flakes = v.flakes + (HARD ? 0 : 50) * v.tries; beaten = ENDLESS ? 0 : WAVES.slice(0, wave).flat().reduce((a, g) => a + g[1], 0);
+      v.tw.forEach((a, i) => { if(a){ SPOTS[i].tw = mkTower(TOWERS.find(d => d.id === a[0]), typeof a[1] === "number" ? { d: a[1], r: a[1], s: a[1] } : Object.assign({}, a[1]), a[2]); built++; } }); banner = again ? (HARD ? "MOVE YOUR TOWERS! 🔀" : "MAKE IT STRONGER! 💪") : "WELCOME BACK! 👋"; saveLocal(); const m = musicForStep(); if(m) playMusic(m); }
     const TOTAL = ENDLESS ? 0 : WAVES.flat().reduce((a, g) => a + g[1], 0);
     const say = (s, k) => { banner = s; bannerT = k || 1.8; };
     const pop = (txt, x, y, col, size) => { if(pops.length < 30) pops.push({ txt, x, y, col: col || "#ffd34d", size: size || 22, t: .9 }); };
     const burst = (x, y, col, n, sp) => { if(parts.length > 220) return; for(let i = 0; i < n; i++){ const a = Math.random()*7, v = (sp || 150) * (.3 + Math.random()*.8); parts.push({ x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v - 50, t: .5, col, s: 3 + Math.random()*4 }); } };
     /* from wave 3 (Easy: wave 5) some toys take the shortcut on the right */
     const sideEvery = w => EASY ? (w >= 4 ? 4 : 0) : w >= 2 ? (HARD ? 2 : 3) : 0;
-    const startWave = api => { waveT = 0; const tries = sk.save && sk.save.wave === wave ? sk.save.tries : 0; save(); sk.save.tries = tries; sk.save.flakes -= (HARD ? 20 : 50) * tries; saveLocal(); going = true; sel = null; queue = []; let first = true; if(ENDLESS) beaten = 0; waveAt(wave).forEach(([k, n, gap]) => { for(let i = 0; i < n; i++){ queue.push({ k, road: !FOES[k].boss && sideEvery(wave) && queue.length % sideEvery(wave) === 1 ? 1 : 0, wait: first ? .3 : i === 0 ? 2 : gap }); first = false; } }); qT = queue[0].wait; say(wave === NW - 1 ? "LAST WAVE!" : `WAVE ${wave + 1}!`); api.sfx("alarm", .4); };
+    const startWave = api => { waveT = 0; const tries = sk.save && sk.save.wave === wave ? sk.save.tries : 0; save(); sk.save.tries = tries; sk.save.flakes -= (HARD ? 0 : 50) * tries; saveLocal(); going = true; sel = null; queue = []; let first = true; if(ENDLESS) beaten = 0; waveAt(wave).forEach(([k, n, gap]) => { for(let i = 0; i < n; i++){ queue.push({ k, road: !FOES[k].boss && sideEvery(wave) && queue.length % sideEvery(wave) === 1 ? 1 : 0, wait: first ? .3 : i === 0 ? 2 : gap }); first = false; } }); qT = queue[0].wait; say(wave === NW - 1 ? "LAST WAVE!" : `WAVE ${wave + 1}!`); api.sfx("alarm", .4); };
     const hurtFoe = (f, d, api, by) => { if(f.dead) return;
       if(f.k === "knight" && !(f.melt > 0) && !["fire","candy","power","pierce"].includes(by)){ d *= .15; if(Math.random() < .25){ api.sfx("clink", .25); pop("🛡️", f.x, f.y - 30, "#fff", 20); } }
       if(f.k === "dragon" && by === "snow" && !(f.melt > 0)) d *= .4;   /* thick scales: he takes a real mix of towers */ if(f.melt > 0) d *= 1.5;
@@ -2605,13 +2611,27 @@ const GAMES = {
     const inBox = (p, b) => p.y > BAR && p.x > b.x && p.x < b.x + b.w;
     window.__siege = { get s(){ return { flakes, wave, going, foes, sel, beaten, TOTAL, boss }; }, SPOTS, CARDS, WAVES, waveAt, reachOf, LEN, build, upgrade, upCost, isMax, open, HUD, ROADS, get finals(){ return finals; }, get finalAt(){ return finalAt; }, set finalAt(v){ finalAt = v; }, get meter(){ return meter; }, set meter(v){ meter = v; }, usePower, POWER, startWave, cardX, GO, UP, UPS, SELL, BAR, give: n => flakes += n };
     /* the snowy field never changes, so it's painted once */
-    const field = document.createElement("canvas"); field.width = LW; field.height = LH;
+    const field = document.createElement("canvas"), decks = document.createElement("canvas"); field.width = decks.width = LW; field.height = decks.height = LH;
     { const c = field.getContext("2d"), g = c.createLinearGradient(0, 0, 0, BAR); g.addColorStop(0, "#c9def2"); g.addColorStop(1, "#eef6fd"); c.fillStyle = g; c.fillRect(0, 0, LW, LH);
       c.fillStyle = "#1d2d55"; c.fillRect(0, 0, LW, 50); c.fillStyle = "#c9def2"; for(let x = -10; x < LW + 30; x += 44){ c.beginPath(); c.arc(x, 56, 27, Math.PI, 0); c.fill(); } c.fillRect(0, 50, LW, 12);
       c.fillStyle = "rgba(120,160,200,.22)"; for(let i = 0; i < 60; i++){ c.beginPath(); c.ellipse((i * 137) % LW, 66 + (i * 71) % 300, 9 + i % 7, 3, 0, 0, 7); c.fill(); }
       c.lineCap = "round"; c.lineJoin = "round";
       [["#8fa9c4", 42, 3], ["#b98f66", 35, 0], ["#cfa77c", 27, 0]].forEach(([col, w, dy]) => ROADS.forEach(PTS => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); PTS.forEach((p, i) => i ? c.lineTo(p[0], p[1] + dy) : c.moveTo(p[0], p[1] + dy)); c.stroke(); }));
-      c.fillStyle = "rgba(255,255,255,.5)"; for(let i = 6; i < PTS.length; i += 11){ c.beginPath(); c.ellipse(PTS[i][0] + Math.sin(i) * 9, PTS[i][1] + Math.cos(i * 1.7) * 8, 4, 2.5, 0, 0, 7); c.fill(); }
+      const chevron = (c, x, y, a) => { c.save(); c.translate(x, y); c.rotate(a); c.strokeStyle = "rgba(255,255,255,.75)"; c.lineWidth = 4; c.lineCap = c.lineJoin = "round"; c.beginPath(); c.moveTo(-4, -7); c.lineTo(4, 0); c.lineTo(-4, 7); c.stroke(); c.restore(); };
+      const along = P => { for(let i = 9; i < P.length - 4; i += 11){ const [x, y] = P[i]; if(x < 10 || x > LW - 10 || BRIDGES.some(([bx, by]) => Math.abs(x - bx) < 56 && Math.abs(y - by) < 4 || Math.abs(x - bx) < 4 && y > by - 50 && y < by + 32)) continue; chevron(c, x, y, Math.atan2(P[i+1][1] - P[i-1][1], P[i+1][0] - P[i-1][0])); } };
+      along(PTS); along(ROADS[1].slice(0, 58));
+      BRIDGES.forEach(([x, y]) => { c.fillStyle = "rgba(25,18,45,.62)"; c.fillRect(x - 17.5, y - 48, 35, 72); const g = c.createLinearGradient(0, y + 22, 0, y + 40); g.addColorStop(0, "rgba(25,18,45,.5)"); g.addColorStop(1, "rgba(25,18,45,0)"); c.fillStyle = g; c.fillRect(x - 17.5, y + 22, 35, 18); });
+      const b = decks.getContext("2d");
+      BRIDGES.forEach(([x, y]) => { const W = FLAT + RAMP, edge = (dy, rev) => { for(let i = -W; i <= W; i += 3){ const k = rev ? -i : i; b.lineTo(x + k, y + dy - rise(x + k, y)); } };
+        /* the stone side with a tunnel cut out of it */
+        b.beginPath(); b.moveTo(x - W, y + 21); edge(18); b.lineTo(x + W, y + 23); b.lineTo(x + 18, y + 24); b.lineTo(x + 18, y + 12); b.arc(x, y + 14, 18, 0, Math.PI, true); b.lineTo(x - 18, y + 24); b.closePath(); b.fillStyle = "#7d8aa5"; b.fill(); b.strokeStyle = "#4b5670"; b.lineWidth = 2.5; b.stroke();
+        /* the wooden deck, brighter than the road below */
+        b.beginPath(); b.moveTo(x - W, y - 19); edge(-19); edge(19, true); b.closePath(); b.fillStyle = "#e6bf8c"; b.fill();
+        b.strokeStyle = "rgba(140,95,50,.45)"; b.lineWidth = 1.5; for(let i = -W + 8; i < W; i += 9){ const h = rise(x + i, y); b.beginPath(); b.moveTo(x + i, y - 17 - h); b.lineTo(x + i, y + 17 - h); b.stroke(); }
+        chevron(b, x - 14, y - rise(x, y), Math.abs(y - 176) < 2 ? 0 : Math.PI); chevron(b, x + 14, y - rise(x, y), Math.abs(y - 176) < 2 ? 0 : Math.PI);
+        /* red railings with snow on top */
+        [-19, 19].forEach(dy => { b.lineCap = "round"; [["#8e1f2b", 7, 0], ["#d8323c", 4.5, -1], ["#fff", 2, -3]].forEach(([col, w, o]) => { b.strokeStyle = col; b.lineWidth = w; b.beginPath(); edge(dy + o); b.stroke(); });
+          [-W, -FLAT, FLAT, W].forEach(i => { const h = rise(x + i, y); b.fillStyle = "#8e1f2b"; b.fillRect(x + i - 3.5, y + dy - h - 9, 7, 13); b.fillStyle = "#fff"; b.beginPath(); b.arc(x + i, y + dy - h - 9, 4.5, 0, 7); b.fill(); }); }); });
       [[28,170],[776,152],[700,345],[330,352],[150,352],[28,222]].forEach(([x, y], i) => emoji(c, "🌲", x, y - 6, i === 3 || i === 4 ? 24 : 36)); }
     const drawTower = (ctx, d, lv, x, y, k, tw, t) => { ctx.save(); ctx.translate(x, y); ctx.scale(k, k); const kick = tw ? tw.kick : 0, ang = tw ? tw.ang : 0, trim = ["#8fb4d8", "#5fd3a5", "#ffc93a"][lv - 1];
       ctx.fillStyle = "rgba(30,50,90,.25)"; ctx.beginPath(); ctx.ellipse(0, 17, 23, 8, 0, 0, 7); ctx.fill();
@@ -2684,7 +2704,7 @@ const GAMES = {
         });
         if(!going){ if(!built && flakes < TOWERS[0].cost) flakes = TOWERS[0].cost; if(TD.auto && built && wave > 0 && wave < NW && !sel){ autoT -= dt; if(autoT <= 0) startWave(api); } return; }
         /* toys arrive one by one */
-        if(queue.length){ qT -= dt; if(qT <= 0){ const { k, road } = queue.shift(), F = FOES[k], hp = F.hp * HPK * TOUGH(wave) * (k === "dragon" ? 1 + finals * .5 : isGiant(wave) ? .46 : 1); const f = { k, road, s: FROM[road], hp, max: hp, air: F.air, slow: 1, hurt: 0, ph: 0, ph0: Math.random() * 6, dir: road ? -1 : 1, x: road ? 840 : -40, y: road ? Y[1] : Y[0] }; foes.push(f); if(k === "knight" && !metKnight){ metKnight = true; say("🛡️ 👉 🔥 🍭", 2.6); } if(queue.length) qT = queue[0].wait;
+        if(queue.length){ qT -= dt; if(qT <= 0){ const { k, road } = queue.shift(), F = FOES[k], hp = F.hp * HPK * TOUGH(wave) * (k === "dragon" ? (HARD ? .5 : .65) * (1 + finals * .5) : F.boss && ENDLESS && wave > 7 ? (HARD ? .6 : .7) : isGiant(wave) ? .46 : 1); const f = { k, road, s: FROM[road], hp, max: hp, air: F.air, slow: 1, hurt: 0, ph: 0, ph0: Math.random() * 6, dir: road ? -1 : 1, x: road ? 840 : -40, y: road ? Y[1] : Y[0] }; foes.push(f); if(k === "knight" && !metKnight){ metKnight = true; say("🛡️ 👉 🔥 🍭", 2.6); } if(queue.length) qT = queue[0].wait;
             if(F.boss){ boss = f; f.act = 3.5; say(F.name + "!", 2.6); api.sfx("roar", 1); api.sfx("alarm", .5); api.music("boss2"); shake = .9; } } }
         foes.forEach(f => { if(!f.dead) f.slow = 1; });
         SPOTS.forEach(s => { if(s.tw && s.tw.def.slow && !(s.tw.ice > 0)){ const R = reachOf(s.tw), k = s.tw.def.slow[s.tw.up.d-1], stay = s.tw.def.linger[s.tw.up.s-1]; foes.forEach(f => { if(!f.dead && Math.hypot(f.x - s.x, f.y - s.y) < R){ f.slow = Math.min(f.slow, k); if(stay && (!(f.cold > 0) || k <= f.coldK)){ f.cold = stay; f.coldK = k; } } }); } });
@@ -2704,7 +2724,7 @@ const GAMES = {
             else if(f.k === "robot"){ if(!f.angry && f.hp < f.max / 2){ f.angry = true; f.act = 1.5; say("HE'S ANGRY! 😡"); api.sfx("roar", .9); shake = .6; } if(f.angry) v *= 1.3;
               if(f.act <= 0){ f.act = f.angry ? 5.5 : 7; f.stomp = .5; shake = .5; api.sfx("stomp", 1); SPOTS.forEach(s => { if(s.tw && Math.hypot(s.x - f.x, s.y - f.y) < 125){ s.tw.ice = 2.2; burst(s.x, s.y, "#bfe9ff", 10); } }); if(f.angry && !EASY) spawn("mouse", api, f.s, .7, f.road); } }
             else if(f.act <= 0){ f.act = 1.1; shake = Math.max(shake, .12); api.sfx("stomp", .35); } }
-          f.v = v;  f.s += v * dt; f.ph += v * dt * .16; const p = at(f.s, f.road); if(Math.abs(p.x - f.x) > .05) f.dir = p.x > f.x ? 1 : -1; f.x = p.x; f.y = p.y;
+          f.v = v;  f.s += v * dt; f.ph += v * dt * .16; const p = at(f.s, f.road); f.up = liftAt(f.s, f.road); if(Math.abs(p.x - f.x) > .05) f.dir = p.x > f.x ? 1 : -1; f.x = p.x; f.y = p.y;
           if(f.s >= LEN){ shake = .4; burst(HOME.x, HOME.y, "#ff6a6a", 14);
             /* the boss bounces back to the start, so he always has to be beaten */
             if(FOES[f.k].boss){ f.s = 0; f.road = 0; f.x = -40; f.y = Y[0]; say("HE'S COMING BACK!"); } else { f.dead = true; f.dieT = 0; if(!f.extra) beaten++; }
@@ -2731,7 +2751,7 @@ const GAMES = {
             seen.forEach((f, i) => hit(f, dmg * (i ? .6 : 1))); api.sfx("zap", .3); }
           else if(d.id === "candy"){ const dur = .6, p = at(Math.min(LEN, tg.s + (tg.v || 0) * dur), tg.road); shots.push({ c: true, x: s.x, y: s.y - 20, tx: p.x, ty: p.y, t: 0, dur, dmg, R: d.splash[V], air, sticky: top("s"), split: top("d") }); api.sfx("throw", .3); }
           else { list.slice(0, top("s") ? 3 : 1).forEach(f => shots.push({ x: s.x, y: s.y - 5, tg: f, tx: f.x, ty: f.y, t: 0, dur: .2, dmg, r: top("d") ? 13 : 5 + D * 2, big: top("d") ? 46 : 0, hops: top("r") ? 2 : 0, by: "snow" })); if(Math.random() < .5) api.sfx("pew", .18); } });
-        shots.forEach(b => { b.t += dt; if(b.tg){ b.tx = b.tg.x; b.ty = b.tg.y - (b.tg.air ? 20 : 6); } if(b.t < b.dur || b.z || b.fire) return;
+        shots.forEach(b => { b.t += dt; if(b.tg){ b.tx = b.tg.x; b.ty = b.tg.y - (b.tg.air ? 20 : 6) - (b.tg.up || 0); } if(b.t < b.dur || b.z || b.fire) return;
           if(b.c){ near(b.tx, b.ty, b.R).forEach(f => { if(f.air && !b.air) return; if(b.sticky){ f.cold = 2; f.coldK = .45; } hurtFoe(f, b.dmg, api, "candy"); }); burst(b.tx, b.ty, b.sticky ? "#ffc23a" : "#ff7ab0", b.mini ? 6 : 12); parts.push({ ring: b.R, x: b.tx, y: b.ty, vx: 0, vy: 0, t: .3 }); api.sfx("crunch", b.mini ? .15 : .3);
             if(b.split) for(let i = 0; i < 4; i++){ const an = i * Math.PI / 2 + .8; shots.push({ c: true, mini: true, x: b.tx, y: b.ty, tx: b.tx + Math.cos(an) * 48, ty: b.ty + Math.sin(an) * 38, t: 0, dur: .3, dmg: b.dmg * .45, R: 36, air: b.air }); } }
           else { const was = b.tg; if(b.big){ near(b.tx, b.ty, b.big).forEach(f => hurtFoe(f, b.dmg, api, b.by)); parts.push({ ring: b.big, x: b.tx, y: b.ty, vx: 0, vy: 0, t: .3, col: b.ball ? "255,120,40" : "160,210,255" }); } else hurtFoe(was, b.dmg, api, b.by); burst(b.tx, b.ty, b.ball ? "#ff8a2a" : "#fff", 4, 90);
@@ -2755,8 +2775,12 @@ const GAMES = {
         if(sel){ const R = sel.tw ? reachOf(sel.tw) : TOWERS[0].range[0]; ctx.fillStyle = "rgba(80,230,110,.75)"; const lit = [];
           ROADS.forEach(P => { for(let i = 0; i < P.length; i += 4) if(P[i][0] > 0 && P[i][0] < LW && Math.hypot(P[i][0] - sel.x, P[i][1] - sel.y) < R) lit.push(P[i]); });
           const R2 = TOWERS.find(d => d.id === "fire").range[0];   /* empty spot: big circle = snowball cannon, small one = fire and ice */
-          lit.forEach(p => { ctx.beginPath(); ctx.arc(p[0], p[1], sel.tw || Math.hypot(p[0] - sel.x, p[1] - sel.y) < R2 ? 5.5 : 3, 0, 7); ctx.fill(); });
+          lit.forEach(p => { if(p[2] > 1) return; ctx.beginPath(); ctx.arc(p[0], p[1], sel.tw || Math.hypot(p[0] - sel.x, p[1] - sel.y) < R2 ? 5.5 : 3, 0, 7); ctx.fill(); });
           if(!sel.tw) [[R, "rgba(40,110,230,.6)"], [R2, "rgba(255,120,30,.85)"]].forEach(([r, col]) => { ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sel.x, sel.y, r, 0, 7); ctx.stroke(); }); }
+        /* first whoever is in a tunnel, then the bridges on top of them, then everything else */
+        const line = foes.slice().sort((a, b) => a.y - b.y), low = f => !f.air && !(f.up > 0) && BRIDGES.some(([bx, by]) => Math.abs(f.x - bx) < 5 && f.y > by - 62 && f.y < by + 50);
+        line.forEach(f => { if(low(f)) drawFoe(ctx, f, t); }); ctx.drawImage(decks, 0, 0);
+        if(sel){ const R = sel.tw ? reachOf(sel.tw) : TOWERS[0].range[0]; ctx.fillStyle = "rgba(40,200,80,.9)"; ROADS[0].forEach((p, i) => { if(i % 4 === 0 && p[2] > 1 && Math.hypot(p[0] - sel.x, p[1] - sel.y) < R){ ctx.beginPath(); ctx.arc(p[0], p[1] - p[2], 4.5, 0, 7); ctx.fill(); } }); }
         SPOTS.forEach((s, i) => { const on = s === sel, gl = .5 + .5 * Math.sin(t * 4 + i);
           if(!s.tw){ ctx.fillStyle = on ? "#ffd34d" : `rgba(255,255,255,${.65 + gl * .3})`; ctx.strokeStyle = on ? "#b07a00" : `rgba(47,122,208,${.5 + gl * .5})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(s.x, s.y + 4, 24, 17, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = on ? "#7a5200" : "#2f7ad0"; ctx.fillRect(s.x - 9, s.y + 1.5, 18, 5); ctx.fillRect(s.x - 2.5, s.y - 5, 5, 18); }
           else { if(on){ ctx.strokeStyle = "#ffb400"; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(s.x, s.y + 10, 28, 17, 0, 0, 7); ctx.stroke(); }
@@ -2764,7 +2788,7 @@ const GAMES = {
             drawTower(ctx, s.tw.def, s.tw.lv, s.x, s.y, .88 + (s.tw.lv - 1) * .08 + s.tw.pop, s.tw, t); if(s.tw.ice > 0 && going){ ctx.fillStyle = "rgba(150,220,255,.6)"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; rr(ctx, s.x - 26, s.y - 34, 52, 56, 10); ctx.fill(); ctx.stroke(); }
             { const top = ["d","r","s"].find(k => s.tw.up[k] >= 3); if(top) emoji(ctx, SPECIAL[s.tw.def.id][top][0], s.x + 21, s.y + 9, 17); }
             if(!going && !winT && !isMax(s.tw) && flakes >= upCost(s.tw) && !on) emoji(ctx, "⬆️", s.x + 22, s.y - 20 + Math.sin(t * 5) * 3, 17); } });
-        foes.slice().sort((a, b) => a.y - b.y).forEach(f => drawFoe(ctx, f, t));
+        line.forEach(f => { if(!low(f)){ ctx.save(); ctx.translate(0, -(f.up || 0)); drawFoe(ctx, f, t); ctx.restore(); } });
         shots.forEach(b => { if(b.fire){ const k = Math.min(1, b.t / b.dur), r = b.R * (.25 + .75 * k), g = ctx.createRadialGradient(b.x, b.y, r * .35, b.x, b.y, r);
             g.addColorStop(0, "rgba(255,220,80,0)"); g.addColorStop(.7, `rgba(255,150,30,${.45 * (1 - k)})`); g.addColorStop(1, `rgba(255,60,20,${.6 * (1 - k)})`); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, 7); ctx.fill();
             ctx.globalAlpha = 1 - k * .8; for(let i = 0; i < 12; i++){ const an = i * Math.PI / 6 + k * .7; emoji(ctx, "🔥", b.x + Math.cos(an) * r * .92, b.y + Math.sin(an) * r * .92, 24 - k * 6); } ctx.globalAlpha = 1; return; }
