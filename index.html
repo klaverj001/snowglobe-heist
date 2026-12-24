@@ -900,7 +900,7 @@ function kidBar(title, icon){
   return `<header class="kbar">
     <button class="boss-face kface ${speakingNow?"talking":""}" id="bossface" aria-label="Tap ${esc(b.name)}">${face(b)}<span class="waves" aria-hidden="true"><i></i><i></i><i></i></span></button>
     <div class="ktitle"><h2><span aria-hidden="true">${icon}</span> ${esc(title)}</h2><div class="kdots" id="krun" aria-hidden="true">${S.arcade ? "" : dots}</div></div>
-    <div class="kcoin" aria-label="Coins">🪙 <b id="kcoins">${WAL.coins}</b></div>
+    <div class="kcoin" aria-label="Coins"${STEPS[S.step] && STEPS[S.step].kind === "siege" && !S.onMap && !(S.arcade && S.arcade.over) ? ` style="display:none"` : ""}>🪙 <b id="kcoins">${WAL.coins}</b></div>
     <div class="kbtns">
       ${S.arcade ? `<button id="kgames" aria-label="Back to the games">🎮</button>` : `<button id="kshop" aria-label="Hat shop">🎩</button>`}
       <button id="replay" aria-label="Say it again">🔁</button>
@@ -1796,8 +1796,9 @@ function levelHost(el, key, def, onWin){
     if(bb && game.superPct){ const sp = Math.max(0, Math.min(1, game.superPct())); bb.style.setProperty("--p", sp); bb.classList.toggle("ready", sp >= 1); }
     if(over > 0){ ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(0,0,LW,LH); ctx.fillStyle = "#ff6a6a"; ctx.font = '64px "Luckiest Guy", sans-serif'; ctx.textAlign = "center"; ctx.fillText("OH NO!", LW/2, LH/2 - 20); ctx.fillStyle = "#fff"; ctx.font = '40px "Luckiest Guy", sans-serif'; ctx.fillText(ENDL ? "WHAT A RUN! 🏆" : "TRY AGAIN! 🔁", LW/2, LH/2 + 40); }
     if(ready > 0){ ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(0,0,LW,LH); const go = ready < .5; ctx.fillStyle = go ? "#5fd3a5" : "#f2c14e"; ctx.font = `${go ? 96 : 72}px "Luckiest Guy", sans-serif`; ctx.textAlign = "center"; ctx.fillText(go ? "GO!" : RUN && roundUp > 0 ? (ENDL ? "ROUND " + (RUN.round + 1) : "PART " + (RUN.round + 1)) + "!" : (ready > 1.1 ? "READY?" : "SET…"), LW/2, LH/2 + 24); }
+    if(K === "siege") floats = floats.filter(f => f.heart);   /* only one kind of money on screen in tower defense */
     floats.forEach(f => { f.t -= dt; f.y -= 40*dt; ctx.globalAlpha = Math.max(0, f.t); ctx.fillStyle = "#ffd34d"; ctx.font = 'bold 26px Nunito, sans-serif'; ctx.textAlign = "center"; ctx.fillText(f.txt ? f.txt : f.heart ? "+1 ❤️" : "+" + f.n + " 🪙", f.x, f.y); ctx.globalAlpha = 1; }); floats = floats.filter(f => f.t > 0);
-    ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(LW/2 - 70, 8, 140, 34, 17) : ctx.rect(LW/2 - 70, 8, 140, 34); ctx.fill(); ctx.fillStyle = "#ffd34d"; ctx.font = 'bold 22px Nunito, sans-serif'; ctx.textAlign = "center"; ctx.fillText("🪙 " + WAL.coins, LW/2, 33);
+    if(K !== "siege"){ ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(LW/2 - 70, 8, 140, 34, 17) : ctx.rect(LW/2 - 70, 8, 140, 34); ctx.fill(); ctx.fillStyle = "#ffd34d"; ctx.font = 'bold 22px Nunito, sans-serif'; ctx.textAlign = "center"; ctx.fillText("🪙 " + WAL.coins, LW/2, 33); }
     if(flash > 0){ flash -= dt; ctx.fillStyle = `rgba(255,80,80,${Math.max(0,flash)*.6})`; ctx.fillRect(0,0,LW,LH); }
     const pr = Math.max(0, Math.min(1, game.progress())); fill.style.width = (RUN && RUN.stages > 1 ? (RUN.round + pr) / RUN.stages * 100 : pr * 100) + "%";
     if(!won && pr >= 1 && RUN && over <= 0 && (RUN.endless || RUN.round + 1 < RUN.stages)){
@@ -2528,7 +2529,7 @@ const GAMES = {
     const TOUGH = w => ENDLESS && w > 7 ? (.62 + 7 * (HARD ? .33 : .24)) * Math.pow(1.18, w - 7) : .62 + w * (HARD ? .33 : .24);
     const HPK = EASY ? .75 : HARD ? 1.4 : 1, SPK = EASY ? .85 : HARD ? 1.08 : 1;
     let flakes = (EASY ? 190 : HARD ? 240 : 220) + (sk.endless ? 80 : 0), wave = 0, going = false, queue = [], qT = 0, foes = [], shots = [], parts = [], pops = [], conf = [], sel = null, boss = null;
-    let banner = "BUILD A TOWER! ❄️", bannerT = 2.6, shake = 0, noCash = 0, winT = 0, built = 0, beaten = 0, frameT = 0;
+    let banner = "BUILD A TOWER! 🏰", bannerT = 2.6, shake = 0, noCash = 0, winT = 0, built = 0, beaten = 0, frameT = 0;
     /* out of hearts? try the same wave again with the same towers, plus a few extra snowflakes to fix the plan */
     const save = () => { sk.save = { wave, flakes, beaten, tries: 0, tw: SPOTS.map(s => s.tw && [s.tw.def.id, s.tw.up, s.tw.paid]) }; saveLocal(); };
     if(sk.save){ const v = sk.save, again = sk.failed; if(again) v.tries++; sk.failed = false; wave = v.wave; flakes = v.flakes + 50 * v.tries; beaten = ENDLESS ? 0 : WAVES.slice(0, wave).flat().reduce((a, g) => a + g[1], 0);
@@ -2539,7 +2540,7 @@ const GAMES = {
     const burst = (x, y, col, n, sp) => { if(parts.length > 220) return; for(let i = 0; i < n; i++){ const a = Math.random()*7, v = (sp || 150) * (.3 + Math.random()*.8); parts.push({ x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v - 50, t: .5, col, s: 3 + Math.random()*4 }); } };
     const startWave = api => { const tries = sk.save && sk.save.wave === wave ? sk.save.tries : 0; save(); sk.save.tries = tries; sk.save.flakes -= 50 * tries; saveLocal(); going = true; sel = null; queue = []; let first = true; if(ENDLESS) beaten = 0; waveAt(wave).forEach(([k, n, gap]) => { for(let i = 0; i < n; i++){ queue.push({ k, wait: first ? .3 : i === 0 ? 2 : gap }); first = false; } }); qT = queue[0].wait; say(wave === NW - 1 ? "LAST WAVE!" : `WAVE ${wave + 1}!`); api.sfx("alarm", .4); };
     const hurtFoe = (f, d, api) => { if(f.dead) return; f.hp -= d; f.hurt = .12; if(f.hp > 0) return;
-      f.dead = true; f.dieT = FOES[f.k].boss ? 1.1 : .5; if(!f.extra) beaten++; const pay = FOES[f.k].pay; flakes += pay; pop(`+${pay} ❄️`, f.x, f.y - 24); burst(f.x, f.y - 8, f.air ? "#ff5a6a" : "#ffd34d", FOES[f.k].boss ? 70 : 9, FOES[f.k].boss ? 320 : 0); api.sfx("popup", .35);
+      f.dead = true; f.dieT = FOES[f.k].boss ? 1.1 : .5; if(!f.extra) beaten++; const pay = FOES[f.k].pay; flakes += pay; pop(`+${pay} 💵`, f.x, f.y - 24); burst(f.x, f.y - 8, f.air ? "#ff5a6a" : "#ffd34d", FOES[f.k].boss ? 70 : 9, FOES[f.k].boss ? 320 : 0); api.sfx("popup", .35);
       if(f.k !== "soldier" || Math.random() < .5) api.coin(FOES[f.k].boss ? 10 : 1, f.x, f.y - 30);
       if(FOES[f.k].boss){ boss = foes.find(o => !o.dead && FOES[o.k].boss) || null; shake = .9; say("BOSS DOWN! 🏆", 2.2); api.sfx("boom", 1); api.sfx("victory", .6); const m = musicForStep(); if(m && !boss) api.music(m);
         for(let i = 0; i < 40; i++) conf.push({ x: Math.random() * LW, y: -10 - Math.random() * 120, v: 160 + Math.random() * 140, r: 0, t: 3, c: `hsl(${Math.random()*360},90%,60%)` });
@@ -2573,6 +2574,12 @@ const GAMES = {
       else { ctx.fillStyle = "#5a4a9a"; ctx.beginPath(); ctx.moveTo(-10, 3); ctx.lineTo(-4, -18); ctx.lineTo(4, -18); ctx.lineTo(10, 3); ctx.fill(); ctx.fillStyle = `rgba(255,220,90,${.3 + kick * 3})`; ctx.beginPath(); ctx.arc(0, -23, 13 + lv * 2, 0, 7); ctx.fill(); emoji(ctx, "⭐", 0, -23, 19 + lv * 3); }
       if(tw) for(let i = 0; i < lv; i++){ ctx.fillStyle = "#ffd34d"; ctx.strokeStyle = "#7a5200"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc((i - (lv - 1) / 2) * 9, 14, 3.2, 0, 7); ctx.fill(); ctx.stroke(); }
       ctx.restore(); };
+    const drawGlobe = (ctx, x, y, r, t) => { ctx.save(); ctx.translate(x, y);
+      ctx.fillStyle = "#c8323c"; ctx.beginPath(); ctx.moveTo(-r * .8, r * .7); ctx.lineTo(r * .8, r * .7); ctx.lineTo(r, r * 1.35); ctx.lineTo(-r, r * 1.35); ctx.fill(); ctx.fillStyle = "#ffc93a"; ctx.fillRect(-r, r * 1.15, r * 2, r * .3);
+      const g = ctx.createRadialGradient(-r * .3, -r * .4, 1, 0, 0, r); g.addColorStop(0, "#eefaff"); g.addColorStop(1, "#5fb0ea"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill();
+      ctx.save(); ctx.clip(); ctx.fillStyle = "#fff"; ctx.fillRect(-r, r * .45, r * 2, r); ctx.fillStyle = "#1b9656"; [[-.75, .1, .38], [-.4, .5, .55]].forEach(([top, bot, w]) => { ctx.beginPath(); ctx.moveTo(0, r * top); ctx.lineTo(r * w, r * bot); ctx.lineTo(-r * w, r * bot); ctx.fill(); });
+      ctx.fillStyle = "#fff"; for(let i = 0; i < 7; i++){ const fy = ((i * .37 + t * .25) % 1) * 2 - 1; ctx.beginPath(); ctx.arc(Math.sin(i * 2.4 + t) * r * .7, fy * r, 1.5, 0, 7); ctx.fill(); } ctx.restore();
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.stroke(); ctx.restore(); };
     const drawFoe = (ctx, f, t) => { const F = FOES[f.k], bob = Math.abs(Math.sin(f.ph)) * 3, near = F.boss && f.x ? .7 + .36 * Math.max(0, Math.min(1, (f.y - 98) / 220)) : 1, up = f.air ? 20 : F.boss ? F.size * .3 * near + (f.hop > 0 ? Math.sin(f.hop / .7 * Math.PI) * 38 : 0) : 6; ctx.save();
       ctx.fillStyle = "rgba(40,30,20,.28)"; ctx.beginPath(); ctx.ellipse(f.x, f.y + (F.boss ? 16 : F.size * .32), F.size * .36, F.boss ? 9 : 5, 0, 0, 7); ctx.fill();
       if(f.stomp > 0){ ctx.strokeStyle = `rgba(120,210,255,${f.stomp * 2})`; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(f.x, f.y, 125 * (1 - f.stomp / .5), 0, 7); ctx.stroke(); }
@@ -2610,9 +2617,9 @@ const GAMES = {
         if(winT){ winT += dt; if(Math.random() < .6) conf.push({ x: Math.random() * LW, y: -10, v: 120 + Math.random() * 120, r: 0, t: 3, c: `hsl(${Math.random()*360},90%,60%)` }); return; }
         inp.taps.forEach(p => {
           if(p.y > BAR){
-            if(!going && inBox(p, GO)){ if(built) startWave(api); else { api.sfx("wrong", .4); say("BUILD A TOWER! ❄️"); } return; }
+            if(!going && inBox(p, GO)){ if(built) startWave(api); else { api.sfx("wrong", .4); say("BUILD A TOWER! 🏰"); } return; }
             if(sel && !sel.tw){ const i = CARDS.findIndex((c, i) => Math.abs(p.x - cardX(i)) < CW / 2); if(i >= 0) build(sel, CARDS[i], api); }
-            else if(sel){ const u = !EASY && UPS.find(b => inBox(p, b)); if(EASY && inBox(p, UP)) upgrade(sel, api); else if(u) upgrade(sel, api, u.k); else if(inBox(p, SELL)){ const m = sellFor(sel.tw); flakes += m; pop(`+${m} ❄️`, sel.x, sel.y - 20); burst(sel.x, sel.y, "#cfe3f5", 14); sel.tw = null; built--; sel = null; api.sfx("coin", .5); } }
+            else if(sel){ const u = !EASY && UPS.find(b => inBox(p, b)); if(EASY && inBox(p, UP)) upgrade(sel, api); else if(u) upgrade(sel, api, u.k); else if(inBox(p, SELL)){ const m = sellFor(sel.tw); flakes += m; pop(`+${m} 💵`, sel.x, sel.y - 20); burst(sel.x, sel.y, "#cfe3f5", 14); sel.tw = null; built--; sel = null; api.sfx("coin", .5); } }
             return; }
           let best = null, bd = 42; SPOTS.forEach(s => { const d = Math.hypot(s.x - p.x, s.y - p.y); if(d < bd){ bd = d; best = s; } });
           sel = best === sel ? null : best; if(best) api.sfx("blip", .5);
@@ -2650,13 +2657,14 @@ const GAMES = {
         shots = shots.filter(b => b.t < b.dur);
         if(!queue.length && !foes.some(f => !f.dead)){ going = false; shots = []; wave++;
           if(ENDLESS) setBest("siege", wave);
-          if(wave >= NW){ winT = .001; sel = null; say("THE LOOT IS SAFE! 🏆", 2.1); api.sfx("victory", .9); }
-          else { const b = 35 + wave * 10; flakes += b; say("WAVE CLEAR!"); save(); pop(`+${b} ❄️`, 67, BAR - 8, "#bfe9ff", 28); api.sfx("correct", .6); } }
+          if(wave >= NW){ winT = .001; sel = null; say("THE SNOWGLOBE IS SAFE! 🏆", 2.1); api.sfx("victory", .9); }
+          else { const b = 35 + wave * 10; flakes += b; say("WAVE CLEAR!"); save(); pop(`+${b} 💵`, 67, BAR - 8, "#bfe9ff", 28); api.sfx("correct", .6); } }
       },
       draw(ctx, t){
         ctx.save(); if(shake) ctx.translate((Math.random()-.5) * 8, (Math.random()-.5) * 5); ctx.drawImage(field, 0, 0);
         /* the loot, guarded by the boss */
-        const hx = HOME.x, hy = HOME.y; ctx.fillStyle = "rgba(255,210,80,.35)"; ctx.beginPath(); ctx.arc(hx, hy, 42 + Math.sin(t * 3) * 3, 0, 7); ctx.fill(); emoji(ctx, "💰", hx + 16, hy + 14, 36); drawHead(ctx, key, hx - 6, hy - 14 - (winT ? Math.abs(Math.sin(t * 7)) * 18 : 0), 22);
+        const hx = HOME.x, hy = HOME.y; ctx.fillStyle = "rgba(255,210,80,.35)"; ctx.beginPath(); ctx.arc(hx, hy, 42 + Math.sin(t * 3) * 3, 0, 7); ctx.fill(); { const up = winT ? Math.abs(Math.sin(t * 7)) * 18 : 0; drawHead(ctx, key, hx, hy - 22 - up, 23); drawGlobe(ctx, hx, hy + 15 - up, 19, t);
+          /* his hands around it */ ctx.fillStyle = vByKey(key).hex; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; [-1, 1].forEach(d => { ctx.beginPath(); ctx.arc(hx + d * 19, hy + 20 - up, 7, 0, 7); ctx.fill(); ctx.stroke(); }); }
         if(sel){ const d = sel.tw && sel.tw.def, R = d ? d.range[sel.tw.up.r-1] : 0; if(R){ ctx.fillStyle = "rgba(60,140,255,.13)"; ctx.strokeStyle = "rgba(40,110,230,.6)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sel.x, sel.y, R, 0, 7); ctx.fill(); ctx.stroke(); } }
         SPOTS.forEach((s, i) => { const on = s === sel, gl = .5 + .5 * Math.sin(t * 4 + i);
           if(!s.tw){ ctx.fillStyle = on ? "#ffd34d" : `rgba(255,255,255,${.65 + gl * .3})`; ctx.strokeStyle = on ? "#b07a00" : `rgba(47,122,208,${.5 + gl * .5})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(s.x, s.y + 6, 25, 19, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = on ? "#7a5200" : "#2f7ad0"; ctx.fillRect(s.x - 9, s.y + 4, 18, 5); ctx.fillRect(s.x - 2.5, s.y - 3, 5, 18); }
@@ -2677,16 +2685,16 @@ const GAMES = {
         /* the tray: snowflakes on the left, choices in the middle, GO on the right */
         const word = (s, x, y, size, col, al) => { ctx.textBaseline = "middle"; ctx.textAlign = al || "center"; ctx.font = `bold ${size}px Nunito, sans-serif`; ctx.fillStyle = col; ctx.fillText(s, x, y); };
         const box = (x, w, col, line) => { ctx.fillStyle = col; rr(ctx, x, BAR + 6, w, 64, 12); ctx.fill(); if(line){ ctx.strokeStyle = line; ctx.lineWidth = 3; ctx.stroke(); } };
-        ctx.fillStyle = "#14203c"; ctx.fillRect(0, BAR, LW, LH - BAR); box(10, 114, noCash > 0 && Math.floor(t * 12) % 2 ? "#a02030" : "rgba(255,255,255,.1)"); emoji(ctx, "❄️", 36, BAR + 38, 28); word(flakes, 90, BAR + 39, 28, "#fff");
-        if(sel && !sel.tw) CARDS.forEach((c, i) => { const x = cardX(i), ok = flakes >= c.cost; box(x - CW/2, CW, ok ? "#35508a" : "#222c45", ok ? "#8fb4ff" : null); ctx.globalAlpha = ok ? 1 : .45; drawTower(ctx, c, 1, x - 28, BAR + 41, .95, null, t); word(`❄️${c.cost}`, x + 24, BAR + 26, 18, "#ffd34d");
-            /* little pictures of what it does */ emoji(ctx, c.id === "snow" ? "👍" : c.id === "candy" ? "💥" : c.id === "fan" ? "🐌" : c.id === "fire" ? "🔄" : "🎯", x + 12, BAR + 53, 19); if(!EASY && c.air) emoji(ctx, "🎈", x + 38, BAR + 53, 19); ctx.globalAlpha = 1; });
+        ctx.fillStyle = "#14203c"; ctx.fillRect(0, BAR, LW, LH - BAR); box(10, 114, noCash > 0 && Math.floor(t * 12) % 2 ? "#a02030" : "rgba(255,255,255,.1)"); emoji(ctx, "💵", 36, BAR + 38, 28); word(flakes, 90, BAR + 39, 28, "#fff");
+        if(sel && !sel.tw) CARDS.forEach((c, i) => { const x = cardX(i), ok = flakes >= c.cost; box(x - CW/2, CW, ok ? "#35508a" : "#222c45", ok ? "#8fb4ff" : null); ctx.globalAlpha = ok ? 1 : .45; drawTower(ctx, c, 1, x - 28, BAR + 41, .95, null, t); word(`💵${c.cost}`, x + 24, BAR + 26, 18, "#ffd34d");
+            /* little pictures of what it does */ emoji(ctx, c.id === "snow" ? "👍" : c.id === "candy" ? "💥" : c.id === "fan" ? "❄️" : c.id === "fire" ? "🔄" : "🎯", x + 12, BAR + 53, 19); if(!EASY && c.air) emoji(ctx, "🎈", x + 38, BAR + 53, 19); ctx.globalAlpha = 1; });
         else if(sel && !EASY){ const tw = sel.tw; box(136, 60, "rgba(255,255,255,.1)"); drawTower(ctx, tw.def, tw.lv, 166, BAR + 42, .95, null, t);
           UPS.forEach(b => { const n = tw.up[b.k], full = n >= 3, c = upCost(tw, b.k), ok = !full && flakes >= c; box(b.x, b.w, ok ? "#2a9a5a" : full ? "#5a4a1a" : "#222c45", ok ? "#8af0b8" : full ? "#ffd34d" : null);
             ctx.globalAlpha = ok || full ? 1 : .55; emoji(ctx, tw.def.slow && b.k === "d" ? "❄️" : tw.def.slow && b.k === "s" ? "⏳" : b.e, b.x + 28, BAR + 30, 30); word(full ? "MAX" : c, b.x + 80, BAR + 30, 22, full ? "#ffd34d" : "#fff"); ctx.globalAlpha = 1;
             for(let i = 0; i < 3; i++){ ctx.fillStyle = i < n ? "#ffd34d" : "rgba(255,255,255,.25)"; ctx.beginPath(); ctx.arc(b.x + b.w/2 + (i - 1) * 20, BAR + 58, 5.5, 0, 7); ctx.fill(); } });
           box(SELL.x, SELL.w, "#7a3a4a"); emoji(ctx, "♻️", SELL.x + 24, BAR + 38, 24); word(`+${sellFor(tw)}`, SELL.x + 65, BAR + 39, 19, "#fff"); }
         else if(sel){ const tw = sel.tw, max = isMax(tw), c = upCost(tw), ok = !max && flakes >= c; box(136, 180, "rgba(255,255,255,.1)"); drawTower(ctx, tw.def, tw.lv, 172, BAR + 42, 1, null, t); for(let i = 0; i < 3; i++){ ctx.globalAlpha = i < tw.lv ? 1 : .25; emoji(ctx, "⭐", 218 + i * 32, BAR + 39, 26); } ctx.globalAlpha = 1;
-          box(UP.x, UP.w, ok ? "#2a9a5a" : "#222c45", ok ? "#8af0b8" : null); if(max) word("MAX!", UP.x + UP.w/2, BAR + 39, 28, "#ffd34d"); else { ctx.globalAlpha = ok ? 1 : .5; emoji(ctx, "⬆️", UP.x + 50, BAR + 38, 36); word(`❄️${c}`, UP.x + 138, BAR + 39, 28, "#fff"); ctx.globalAlpha = 1; }
+          box(UP.x, UP.w, ok ? "#2a9a5a" : "#222c45", ok ? "#8af0b8" : null); if(max) word("MAX!", UP.x + UP.w/2, BAR + 39, 28, "#ffd34d"); else { ctx.globalAlpha = ok ? 1 : .5; emoji(ctx, "⬆️", UP.x + 50, BAR + 38, 36); word(`💵${c}`, UP.x + 138, BAR + 39, 28, "#fff"); ctx.globalAlpha = 1; }
           box(SELL.x, SELL.w, "#7a3a4a"); emoji(ctx, "♻️", SELL.x + 26, BAR + 38, 26); word(`+${sellFor(tw)}`, SELL.x + 74, BAR + 39, 22, "#fff"); }
         else if(!going && wave < NW){ /* who comes next */ const w = waveAt(wave); box(136, 540, "rgba(255,255,255,.07)"); const step = Math.min(120, 500 / w.length), x0 = 406 - (w.length - 1) * step / 2; w.forEach(([k, n], i) => { const x = x0 + i * step; if(FOES[k].boss){ ctx.save(); ctx.translate(x, BAR + 52); const z = 50 / FOES[k].size; ctx.scale(z, z); drawFoe(ctx, { k, x:0, y:k === "king" ? 26 : 12, hp:1, max:1, slow:1, hurt:0, ph:0, ph0:0, dir:1 }, t); ctx.restore(); } else { emoji(ctx, FOES[k].e, x - 20, BAR + 38, 32); word("×" + n, x + 22, BAR + 39, 22, "#fff"); } }); }
         if(!going && wave < NW){ const k = built ? .5 + .5 * Math.sin(t * 5) : 0; box(GO.x, GO.w, built ? `rgb(${40 + k * 30},${170 + k * 40},90)` : "#3a4460", built ? "#fff" : null); ctx.textBaseline = "middle"; ctx.textAlign = "center"; ctx.font = '36px "Luckiest Guy", sans-serif'; ctx.fillStyle = built ? "#fff" : "#8a94b0"; ctx.fillText("GO!", GO.x + GO.w/2, BAR + 42); }
