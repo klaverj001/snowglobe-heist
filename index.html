@@ -236,6 +236,13 @@ body.pickmode .wrap{max-width:1000px;padding-block:10px;height:var(--room);min-h
   .pick .shopbtn{font-size:.9rem;padding:5px 14px}.pick #preset{padding:3px 10px}.pick .diffbtn{font-size:.95rem;padding:5px 12px}.pick #choose{font-size:1.2rem;padding:7px 26px}
   .pick .musicpanel{padding:0 10px}.pick .mp-recs{padding:6px 10px 4px 4px}.pick .mrec .mdisc{width:36px;height:36px}.pick .mrec .mlab{width:24px;height:24px}.pick .newbadge{font-size:.6rem;top:-7px;padding:1px 6px}
 }
+/* pages that are allowed to scroll (games, music, trophies): the back button and the difficulty stay in view */
+.pintop,.pinbot{position:sticky;z-index:8;flex-wrap:nowrap;margin-inline:-8px;padding-inline:8px;background:var(--night)}
+.pintop{top:0;justify-content:space-between;margin-top:calc(-20px - env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 10px);padding-bottom:8px;border-radius:0 0 20px 20px;box-shadow:0 8px 12px -6px rgba(0,0,0,.6)}
+.wrap:has(.pintop){padding-top:calc(20px + env(safe-area-inset-top,0px))}
+.pinbot .diffbtn{white-space:nowrap}
+.pinbot{bottom:0;justify-content:center;margin-bottom:-40px;padding-top:8px;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 10px);border-radius:20px 20px 0 0;box-shadow:0 -8px 12px -6px rgba(0,0,0,.6)}
+@media (max-height:520px){ .pintop{padding-top:calc(env(safe-area-inset-top,0px) + 4px);padding-bottom:4px}.pintop .btn-ghost{padding-block:3px!important}.pintop h2{font-size:1.3rem!important}.pinbot{padding-top:4px;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 4px)}.pinbot .diffbtn{padding-block:4px} }
 /* the win screen fits too */
 .winpage{justify-content:safe center!important}
 @media (min-height:521px) and (max-height:960px){
@@ -299,7 +306,7 @@ body.pickmode .wrap{max-width:1000px;padding-block:10px;height:var(--room);min-h
 .trophy:not(.won) .fw{filter:grayscale(1) brightness(.5)}
 .tbar{display:block;width:80%;height:8px;border-radius:6px;background:rgba(0,0,0,.35);overflow:hidden}.tbar i{display:block;height:100%;background:#ffd34d}
 .ov-in.shop2{max-width:1180px;width:100%;height:100%;max-height:100%;overflow:hidden;display:flex;flex-direction:column;gap:10px}
-.s2head{display:flex;align-items:center;gap:12px;width:100%}.s2head .shopwho{flex:1;padding-top:0;flex-wrap:nowrap;justify-content:flex-start;overflow:hidden}
+.s2head{display:flex;align-items:center;gap:12px;width:100%}.s2head .shopwho{flex:1;padding-top:0;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;overflow-y:hidden;min-width:0}
 .s2head .shopwho button{width:clamp(38px,5vw,54px);height:clamp(38px,5vw,54px);flex:none}
 .s2done{font-size:2rem;border-radius:50%;width:60px;height:60px;background:linear-gradient(180deg,#7dffb8,#2ac47a);border:3px solid #fff3b0;flex:none}
 .s2body{flex:1;min-height:0;display:flex;gap:16px;width:100%}
@@ -611,6 +618,7 @@ textarea{font:inherit;width:100%;background:var(--night);color:var(--snow);borde
   .s2tabs button{font-size:1.3rem;padding:2px}.s2right{gap:6px}.hats.s2grid{gap:5px}
   .s2grid button{padding:1px;gap:0;border-radius:12px}.s2grid .hprev{width:min(80%,60px);max-height:62%}.s2grid button .hp{font-size:.78rem;line-height:1.1;white-space:nowrap}
 }
+@media (max-width:520px) and (orientation:portrait){ .winpage .newsong{gap:8px;padding:6px 10px;max-width:100%}.winpage .newsong .vinyl{width:60px;height:60px}.winpage .newsong .ns-title{font-size:1.3rem;white-space:normal}.winpage .newsong .winplay{width:66px!important;height:66px!important;font-size:1.8rem!important;line-height:1!important;padding:0!important} }
 /* phone held upright: the game wants to be wide */
 .turnme{display:none}
 @media (max-width:520px) and (orientation:portrait){
@@ -1057,7 +1065,7 @@ function renderTrophies(){
   const maxFor = k => (THEMES[k].length + 3) * 3;
   const total = VILLAINS.filter(v => WAL.songs.includes(v.key)).length, allStars = VILLAINS.reduce((a, v) => a + starsFor(v.key), 0);
   $app.innerHTML = `<div class="stack" style="display:flex;flex-direction:column;gap:14px">
-      <div class="row" style="justify-content:space-between;align-items:center"><button class="btn-ghost" id="tback" style="font-size:1.6rem;padding:10px 22px">⬅️</button>
+      <div class="row pintop"><button class="btn-ghost" id="tback" style="font-size:1.6rem;padding:10px 22px">⬅️</button>
         <h2 style="margin:0;font-size:2rem">🏆 ${total} / ${VILLAINS.length} &nbsp; ⭐ ${allStars}</h2><span style="width:70px"></span></div>
       <div class="bosses">${VILLAINS.map(v => { const won = WAL.songs.includes(v.key), st = starsFor(v.key), mx = maxFor(v.key);
         return `<div class="bosscard trophy ${won ? "won" : ""}" style="background:${won ? v.hex : "#2a2f45"}">${face(v)}
@@ -1078,7 +1086,7 @@ function renderJukebox(){
   extra.slice(3).forEach(([n, e]) => songs.push({ n, html:`<span class="big">${e}</span>`, bg: n.startsWith("final") ? "#8a6a1a" : "#5a1020", num: /[2]$/.test(n) ? 2 : 1 }));
   const playing = () => musicName;
   $app.innerHTML = `<div class="stack" style="display:flex;flex-direction:column;gap:14px">
-      <div class="row" style="justify-content:space-between;align-items:center"><button class="btn-ghost" id="jback" style="font-size:1.6rem;padding:10px 22px">⬅️</button><h2 style="margin:0">🎵🎶</h2><button class="btn-ghost" id="jstop" style="font-size:1.6rem;padding:10px 22px">⏹️</button></div>
+      <div class="row pintop"><button class="btn-ghost" id="jback" style="font-size:1.6rem;padding:10px 22px">⬅️</button><h2 style="margin:0">🎵🎶</h2><button class="btn-ghost" id="jstop" style="font-size:1.6rem;padding:10px 22px">⏹️</button></div>
       <div class="jbox">${songs.map(s => `<button class="jbtn ${s.locked ? "locked" : ""} ${s.n.startsWith("beat4_") ? "anthem" : ""}" data-n="${s.n}" style="background:${s.bg}" aria-pressed="${playing() === s.n}">${s.html}${s.num ? `<span class="num">${s.num}</span>` : ""}<span class="eq"><i></i><i></i><i></i><i></i></span></button>`).join("")}</div>
     </div>`;
   const mark = () => document.querySelectorAll(".jbtn").forEach(b => b.setAttribute("aria-pressed", b.dataset.n === musicWant && musicOn));
@@ -1125,9 +1133,9 @@ function setBest(g, n){ const id = g + "-" + (S.diff || "normal"); if((WAL.best[
 function pickerPage(title, cards, back){
   hushAll(); $ov.innerHTML = ""; document.body.classList.remove("kidmode"); playMusic("menu");
   $app.innerHTML = `<div class="stack" style="display:flex;flex-direction:column;gap:14px">
-      <div class="row" style="justify-content:space-between;align-items:center"><button class="btn-ghost" id="gback" aria-label="Back" style="font-size:1.6rem;padding:10px 22px">⬅️</button><h2 style="margin:0;font-size:1.8rem">${title}</h2><div class="kcoin">🪙 <b>${WAL.coins}</b></div></div>
+      <div class="row pintop"><button class="btn-ghost" id="gback" aria-label="Back" style="font-size:1.6rem;padding:10px 22px">⬅️</button><h2 style="margin:0;font-size:1.8rem">${title}</h2><div class="kcoin">🪙 <b>${WAL.coins}</b></div></div>
       <div class="jbox">${cards}</div>
-      <div class="row diffrow" style="justify-content:center">${Object.entries(DIFFS).map(([k, d]) => `<button class="diffbtn" data-gd="${k}" aria-pressed="${(S.diff || "normal") === k}">${d.label}</button>`).join("")}</div></div>`;
+      <div class="row diffrow pinbot">${Object.entries(DIFFS).map(([k, d]) => `<button class="diffbtn" data-gd="${k}" aria-pressed="${(S.diff || "normal") === k}">${d.label}</button>`).join("")}</div></div>`;
   window.scrollTo(0, 0); document.getElementById("gback").onclick = back;
 }
 function wireDiff(redraw){ document.querySelectorAll("[data-gd]").forEach(b => b.onclick = () => { S.diff = b.dataset.gd; saveDiff(); redraw(); }); }
