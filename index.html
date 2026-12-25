@@ -1212,17 +1212,23 @@ function renderGameOver(){
       ${o.wave ? `<div class="boss-face big" style="background:${b.hex}">${face(b)}</div><div class="gwave">🌊 ${o.wave}</div><div style="font-size:2rem;font-weight:900">${o.isBest ? "🎉 NEW BEST! 🎉" : ""} 🏆 ${o.best}${S.arcade.step.game === "siege" && bestOf("dragon") ? ` &nbsp; 👑 ${bestOf("dragon")}` : ""}</div>`
         : `<div class="gstars">${[1, 2, 3].map(i => `<i class="${i <= o.stars ? "on" : ""}">⭐</i>`).join("")}</div><div class="boss-face big" style="background:${b.hex}">${face(b)}</div>`}
       ${o.coins ? `<div style="font-size:1.8rem;font-weight:900">🪙 +${o.coins}</div>` : ""}
-      <div class="gbtns">${S.arcade.step.level && S.arcade.step.level < LEVELS ? `<button id="gnext" aria-label="Next level" style="background:#1fa862">▶️</button>` : ""}<button id="gagain" aria-label="Play again" style="background:#2a7ad0">🔁</button><button id="gmenu" aria-label="Pick another game" style="background:#7a2ae2">🎮</button></div></div></main></div>`;
+      <div class="gbtns">${S.arcade.step.level && S.arcade.step.level < LEVELS ? `<button id="gnext" aria-label="Next level" style="background:#1fa862">▶️</button>` : ""}<button id="gagain" aria-label="Play again" style="background:#2a7ad0">🔁</button><button id="gmenu" aria-label="Pick another game" style="background:#7a2ae2">🎮</button><button id="ghome" aria-label="Main menu" style="background:#c8901a">🏠</button></div></div></main></div>`;
+  document.getElementById("ghome").onclick = goHome;
   wireCommon(); document.getElementById("grown").onclick = kidMenu;
   document.getElementById("gagain").onclick = () => startGame({ key: S.bossKey, step: S.arcade.step });
   const gn = document.getElementById("gnext"); if(gn) gn.onclick = () => startGame({ key: S.bossKey, step: Object.assign({}, S.arcade.step, { level: S.arcade.step.level + 1 }) });
   document.getElementById("gmenu").onclick = renderGames; const kg = document.getElementById("kgames"); if(kg) kg.onclick = renderGames;
 }
+/* to the main menu: this heist or game ends, everything he earned stays */
+function goHome(){ $ov.innerHTML = ""; hushAll(); CLIMB = 1; S = Object.assign(freshKid(), { mode:"kid", diff: S.diff }); lastSay = ""; testStart = false; saveLocal(); render(); }
 /* leaving halfway: check first, so one wrong tap doesn't end a long run */
 function leaveGame(){
-  $ov.innerHTML = `<div class="ov"><div class="ov-in"><div style="font-size:5rem;line-height:1">🚪❓</div><div class="gres"><div class="gbtns"><button id="lgo" aria-label="Keep playing" style="background:#1fa862">▶️</button><button id="lex" aria-label="Stop and pick another game" style="background:#a8322c">🎮</button></div></div></div></div>`;
+  $ov.innerHTML = `<div class="ov"><div class="ov-in"><div style="font-size:5rem;line-height:1">🏁❓</div><div class="gres"><div class="gbtns"><button id="lgo" aria-label="Keep playing" style="background:#1fa862">▶️</button><button id="lex" aria-label="Stop this game" style="background:#a8322c">🏁</button><button id="lhome" aria-label="Stop and go to the main menu" style="background:#2a7ad0">🏠</button></div></div></div></div>`;
   document.getElementById("lgo").onclick = () => { $ov.innerHTML = ""; };
-  document.getElementById("lex").onclick = renderGames;
+  /* an endless run that got somewhere counts: show the score and keep the record */
+  const st = S.arcade.step, r = S.sub.run, sv = S.sub.siege && S.sub.siege.save, far = st.endless && ((r && r.round > 0) || (sv && sv.wave > 0));
+  document.getElementById("lex").onclick = () => { if(!far) return renderGames(); $ov.innerHTML = ""; gameDone({}); };
+  document.getElementById("lhome").onclick = () => { if(far) setBest(st.game, endlessResult().wave); goHome(); };
 }
 let testStart = TEST;   /* the test link opens on the games */
 function renderPick(){
@@ -1419,28 +1425,25 @@ function kidMenu(){
     ${!S.arcade && S.step >= 0 && !S.onMap && !S.done && STEPS[S.step] && STEPS[S.step].kind !== "finale" ? `<button class="btn-gold" id="km-skip">Skip this puzzle</button>` : ""}
     <button class="btn-ghost" id="km-music">${musicOn ? "🔇 Music off" : "🎵 Music on"}</button>
     <div class="row" style="justify-content:center">${Object.entries(DIFFS).map(([k,d])=>`<button class="diffbtn" data-kd="${k}" aria-pressed="${(S.diff||"normal")===k}">${d.label}</button>`).join("")}</div>
-    ${S.arcade ? `<button class="btn" id="km-games">🎮 Back to the games</button>` : ""}
-    <button class="btn-ghost" id="km-new">🔄 Start a new heist</button>
-    <button class="btn-ghost" id="km-reset" style="color:#ff8a8a">🧹 Reset all progress</button>
+    ${S.arcade ? `<button class="btn" id="km-games">🏁 Stop this game</button>` : `<button class="btn" id="km-new">🏠 Stop and go to the main menu</button>`}
     <button class="btn-gold" id="km-x">▶️ Keep playing</button>
   </div></div>`;
   const skip = document.getElementById("km-skip"); if(skip) skip.onclick = () => { $ov.innerHTML = ""; stepDone(); };
   document.getElementById("km-music").onclick = () => { toggleMusic(); $ov.innerHTML = ""; };
   $ov.querySelectorAll("[data-kd]").forEach(b => b.onclick = () => { S.diff = b.dataset.kd; saveDiff(); saveLocal(); $ov.innerHTML = ""; render(); });
-  const kmg = document.getElementById("km-games"); if(kmg) kmg.onclick = renderGames;
-  const fresh = () => { $ov.innerHTML = ""; hushAll(); S = Object.assign(freshKid(), { mode:"kid", diff: S.diff }); lastSay = ""; render(); };
-  document.getElementById("km-new").onclick = () => {
+  const kmg = document.getElementById("km-games"); if(kmg) kmg.onclick = () => S.arcade.over ? renderGames() : leaveGame();
+  const kmn = document.getElementById("km-new"); if(kmn) kmn.onclick = () => { if(S.done) return goHome();
     $ov.innerHTML = `<div class="ov"><div class="ov-in">
-      <h2>⚠️ Stop this heist?</h2>
-      <p>You will lose this heist and start again at the beginning. Coins, hats and trophies stay.</p>
+      <h2>🏠 Stop this heist?</h2>
+      <p>You go to the main menu and this heist ends. You keep everything: 🪙 coins, 🎩 hats, 🎵 songs, ⭐ stars and 🏆 trophies.</p>
       <button class="btn-gold" id="nh-no" style="font-size:1.5rem;padding:16px 34px">▶️ Keep playing</button>
-      <button class="btn-ghost" id="nh-yes" style="color:#ff8a8a">Yes, start over</button>
+      <button class="btn-ghost" id="nh-yes" style="color:#ff8a8a">🏠 Yes, to the main menu</button>
     </div></div>`;
     document.getElementById("nh-no").onclick = () => { $ov.innerHTML = ""; };
-    document.getElementById("nh-yes").onclick = fresh;
+    document.getElementById("nh-yes").onclick = goHome;
   };
   document.getElementById("km-x").onclick = () => { $ov.innerHTML = ""; };
-  document.getElementById("km-reset").onclick = resetMenu;
+
 }
 /* grown-ups: wipe coins, hats, masks, songs, stars and the current heist on this device */
 function resetMenu(){
