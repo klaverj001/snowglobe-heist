@@ -201,9 +201,12 @@ button:focus-visible{outline:4px solid var(--gold);outline-offset:3px}
 .lvl-ctrl.maze{display:grid;grid-template-columns:repeat(4,1fr)}
 /* Sidekick screens: one fixed screen, no scrolling */
 body.kidmode{overflow:hidden}
-body.kidmode .wrap{max-width:none;padding-block:8px;height:100dvh;height:calc(100vh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));min-height:0}
-@supports (height:100dvh){ body.kidmode .wrap{height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))} }
-.kid{height:100%;display:flex;flex-direction:column;gap:8px;min-height:0;--avail:calc(100dvh - 130px)}
+/* --vh is the height you can really see (set by sizeUp below); --room is that minus the notch and the home bar */
+:root{--vh:100vh}
+@supports (height:100dvh){ :root{--vh:100dvh} }
+body.kidmode{margin:0;padding:env(safe-area-inset-top,0px) 0 0;--room:calc(var(--vh) - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+body.kidmode .wrap{max-width:none;padding-block:8px;height:var(--room);min-height:0}
+.kid{height:100%;display:flex;flex-direction:column;gap:8px;min-height:0;--avail:calc(var(--room, 100vh) - 130px)}
 .kbar{display:flex;align-items:center;gap:12px;flex:none;position:relative;z-index:5}
 .boss-face.kface{width:84px;height:84px;padding:0;border:0;cursor:pointer;position:relative;font-size:2.6rem;overflow:visible;flex:none}
 .boss-face.kface .art,.boss-face.kface .portrait{width:100%;height:100%;border-radius:50%;overflow:hidden;display:block}
@@ -535,9 +538,8 @@ textarea{font:inherit;width:100%;background:var(--night);color:var(--snow);borde
 /* phone held sideways: the bar on top becomes a slim strip on the left, so the game gets the full height */
 @media (max-height:520px) and (min-aspect-ratio:13/10){
   .wrap{padding-left:max(8px, env(safe-area-inset-left,0px));padding-right:max(8px, env(safe-area-inset-right,0px));max-width:none}
-  body.kidmode{margin-block:0}
-  body.kidmode .wrap{padding-block:5px}
-  .kid{flex-direction:row;gap:8px;--avail:calc(100dvh - 14px)}
+  body.kidmode .wrap{padding-block:7px}
+  .kid{flex-direction:row;gap:8px;--avail:calc(var(--room, 100vh) - 14px)}
   .kid>.kbar{flex-direction:column;width:50px;height:100%;gap:5px;justify-content:flex-start}
   .kid>.kbar .ktitle{display:none}
   .kid>.kbar .boss-face.kface{width:48px;height:48px;font-size:1.6rem}
@@ -550,9 +552,9 @@ textarea{font:inherit;width:100%;background:var(--night);color:var(--snow);borde
   .kid .lvl{gap:4px}
   .kid .lvl-bar{height:5px;flex:none}
   .lvl canvas{border-radius:10px}
-  .kid .hmap{width:min(100%, calc((var(--avail) - 74px) * 2.326));margin-top:0;flex:none}
+  .kid .hmap{width:min(100%, calc((var(--avail) - 84px) * 2.326));margin-top:0;flex:none}
   .kid .hmap~.gobtn{margin:0;padding-block:4px;flex:none;max-height:66px}
-  .kid .simon{width:min(100%, calc(var(--avail) - 110px))}
+  .kid .simon{width:min(100%, calc(var(--avail) - 128px))}
   .bosscard{min-height:0;padding:10px 8px}
   .fin-stage{min-height:0;height:100%;padding-top:min(26vh,110px)}
   .fin-stage{padding-top:min(25vh,100px)}
@@ -850,6 +852,19 @@ addEventListener("pointerdown", unlockAudio, { capture:true });
 /* an iPhone or iPad ignores the "no zoom" setting of a page, so stop the zoom gestures themselves */
 ["gesturestart", "gesturechange", "gestureend", "dblclick"].forEach(n => document.addEventListener(n, e => e.preventDefault(), { passive:false }));
 document.addEventListener("touchmove", e => { if(e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive:false });
+/* measure what is really visible: after turning a phone, or with the browser bars showing, the browser's own number can be too big, and the page can stay scrolled */
+const sizeUp = () => {
+  const a = document.activeElement; if(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;   /* keyboard open */
+  const v = window.visualViewport, h = Math.min(window.innerHeight || 1e4, v ? Math.round(v.height * v.scale) : 1e4);
+  if(h > 100 && h < 1e4) document.documentElement.style.setProperty("--vh", h + "px");
+  if(document.body.classList.contains("kidmode") && (window.scrollY || window.scrollX)) window.scrollTo(0, 0);
+};
+const sizeSoon = () => { sizeUp(); [120, 400, 1000].forEach(ms => setTimeout(() => { sizeUp(); }, ms)); };
+["resize", "orientationchange", "pageshow", "fullscreenchange"].forEach(n => addEventListener(n, sizeSoon));
+if(window.visualViewport) visualViewport.addEventListener("resize", sizeUp);
+new MutationObserver(sizeUp).observe(document.body, { attributes:true, attributeFilter:["class"] });
+document.addEventListener("visibilitychange", () => { if(!document.hidden) sizeSoon(); });
+sizeSoon();
 let lastTouch = 0;
 document.addEventListener("touchend", e => { const now = Date.now(), quick = now - lastTouch < 350; lastTouch = now;
   if(quick && e.cancelable && !(e.target.closest && e.target.closest("button,a,label,input,textarea,select,[onclick]"))) e.preventDefault(); }, { passive:false });
@@ -1360,15 +1375,25 @@ function kidMenu(){
     <button class="btn-ghost" id="km-music">${musicOn ? "🔇 Music off" : "🎵 Music on"}</button>
     <div class="row" style="justify-content:center">${Object.entries(DIFFS).map(([k,d])=>`<button class="diffbtn" data-kd="${k}" aria-pressed="${(S.diff||"normal")===k}">${d.label}</button>`).join("")}</div>
     ${S.arcade ? `<button class="btn" id="km-games">🎮 Back to the games</button>` : ""}
-    <button class="btn" id="km-new">Start a new heist</button>
+    <button class="btn-ghost" id="km-new">🔄 Start a new heist</button>
     <button class="btn-ghost" id="km-reset" style="color:#ff8a8a">🧹 Reset all progress</button>
-    <button class="btn-ghost" id="km-x">Close</button>
+    <button class="btn-gold" id="km-x">▶️ Keep playing</button>
   </div></div>`;
   const skip = document.getElementById("km-skip"); if(skip) skip.onclick = () => { $ov.innerHTML = ""; stepDone(); };
   document.getElementById("km-music").onclick = () => { toggleMusic(); $ov.innerHTML = ""; };
   $ov.querySelectorAll("[data-kd]").forEach(b => b.onclick = () => { S.diff = b.dataset.kd; saveDiff(); saveLocal(); $ov.innerHTML = ""; render(); });
   const kmg = document.getElementById("km-games"); if(kmg) kmg.onclick = renderGames;
-  document.getElementById("km-new").onclick = () => { $ov.innerHTML = ""; hushAll(); S = Object.assign(freshKid(), { mode:"kid", diff: S.diff }); lastSay = ""; render(); };
+  const fresh = () => { $ov.innerHTML = ""; hushAll(); S = Object.assign(freshKid(), { mode:"kid", diff: S.diff }); lastSay = ""; render(); };
+  document.getElementById("km-new").onclick = () => {
+    $ov.innerHTML = `<div class="ov"><div class="ov-in">
+      <h2>⚠️ Stop this heist?</h2>
+      <p>You will lose this heist and start again at the beginning. Coins, hats and trophies stay.</p>
+      <button class="btn-gold" id="nh-no" style="font-size:1.5rem;padding:16px 34px">▶️ Keep playing</button>
+      <button class="btn-ghost" id="nh-yes" style="color:#ff8a8a">Yes, start over</button>
+    </div></div>`;
+    document.getElementById("nh-no").onclick = () => { $ov.innerHTML = ""; };
+    document.getElementById("nh-yes").onclick = fresh;
+  };
   document.getElementById("km-x").onclick = () => { $ov.innerHTML = ""; };
   document.getElementById("km-reset").onclick = resetMenu;
 }
@@ -1719,7 +1744,8 @@ function levelHost(el, key, def, onWin){
   const fit = () => {
     if(!document.body.contains(cv)) return;
     const box = el.getBoundingClientRect(), phone = window.matchMedia("(max-height:520px) and (min-aspect-ratio:13/10)").matches;
-    const W = box.width, H = Math.max(phone ? 150 : 200, phone ? box.height : (window.innerHeight || box.height) - box.top - 8);
+    const W = box.width, wrap = el.closest(".wrap"), end = wrap ? wrap.getBoundingClientRect().bottom - (phone ? 7 : 8) : window.innerHeight - 8;
+    const H = Math.max(phone ? 150 : 200, end - box.top);
     const barH = phone ? 10 : 24;
     /* the play area takes all the room; the thumbstick and A button float over its bottom corners */
     const cw = Math.max(240, Math.floor(Math.min(W, (H - barH) * 16/9))), ch = Math.floor(cw * 9/16);
