@@ -4,7 +4,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="manifest" href="manifest.json">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -26,6 +26,10 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{min-height:100%}
+/* never zoom: scrolling with a finger is fine, double tap, pinch and the text magnifier are not */
+html,body,button,label,canvas,a{touch-action:pan-x pan-y}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea{-webkit-user-select:text;user-select:text;font-size:max(16px,1em)}
 body{background:radial-gradient(110% 70% at 50% -10%, color-mix(in srgb, var(--boss) 35%, var(--night-2)) 0%, var(--night) 65%) fixed, var(--night);color:var(--snow);font-family:var(--body);font-size:18px;line-height:1.5;-webkit-tap-highlight-color:transparent}
 #snow{position:fixed;inset:0;pointer-events:none;z-index:0}
 .wrap{position:relative;z-index:1;max-width:860px;margin:0 auto;padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));padding-block:20px 40px;display:flex;flex-direction:column;gap:18px}
@@ -843,6 +847,12 @@ function unlockAudio(){
 }
 addEventListener("pointerdown", unlockAudio, { capture:true });
 /* on a phone in the browser: starting a game hides the browser bars and turns the picture sideways, once (an iPhone can't do this from a page) */
+/* an iPhone or iPad ignores the "no zoom" setting of a page, so stop the zoom gestures themselves */
+["gesturestart", "gesturechange", "gestureend", "dblclick"].forEach(n => document.addEventListener(n, e => e.preventDefault(), { passive:false }));
+document.addEventListener("touchmove", e => { if(e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive:false });
+let lastTouch = 0;
+document.addEventListener("touchend", e => { const now = Date.now(), quick = now - lastTouch < 350; lastTouch = now;
+  if(quick && e.cancelable && !(e.target.closest && e.target.closest("button,a,label,input,textarea,select,[onclick]"))) e.preventDefault(); }, { passive:false });
 let wentWide = false;
 addEventListener("click", e => {
   if(wentWide || !(e.target.closest && e.target.closest("#go, .gcard, .bosscard"))) return;
